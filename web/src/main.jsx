@@ -38,12 +38,17 @@ function parseCardLink(t) {
     const m = /^card=([A-Za-z0-9_-]{1,60})$/.exec(String(t || ""));
     return m ? m[1] : "";
 }
+/** ลิงก์ "list=YYYY-MM" จากการ์ดเตือนยอดค้างใน LINE (ปุ่ม ดูรายการทั้งหมด): เปิดแท็บ รายการ ของเดือนนั้น */
+function parseListMonth(t) {
+    const m = /^list=(d{4}-(0[1-9]|1[0-2]))$/.exec(String(t || ""));
+    return m ? m[1] : "";
+}
 const nowMonth0 = bangkokToday().slice(0, 7);
 
 const MONTHS_BACK = 12; // เลือกย้อนหลังได้กี่เดือน (ปฏิทินแบบปีใช้ทั้ง 12 เดือน โหลดเมื่อเปิดดูแบบปีเท่านั้น)
 // หน้าที่มีในแอป: บิลกับกระเป๋าเดิมรวมเป็น "list" (ลิงก์เก่า #bills #wallet ยังเปิดได้)
 const PAGES = ["home", "list", "clear", "me"];
-const pageOf = (t) => (t === "bills" || t === "wallet" ? "list" : PAGES.includes(t) ? t : "home");
+const pageOf = (t) => (t === "bills" || t === "wallet" ? "list" : parseListMonth(t) ? "list" : PAGES.includes(t) ? t : "home");
 
 function App() {
     // มีตัวตนที่จำไว้ -> เข้าแอปทันที (ยืนยันกับ LINE เบื้องหลัง) ไม่ต้องรอหน้า "กำลังเข้าสู่ระบบ"
@@ -55,7 +60,8 @@ function App() {
     const today = useMemo(() => bangkokToday(), []);
     const nowMonth = today.slice(0, 7);
     const since = useMemo(() => shiftMonth(nowMonth, -(MONTHS_BACK - 1)), [nowMonth]);
-    const [month, setMonth] = useState(nowMonth);
+    const [month, setMonth] = useState(() => { const m = parseListMonth(readTarget()); return m && m <= nowMonth && m >= since ? m : nowMonth; });
+    const openListMonth = (t) => { const m = parseListMonth(t); if (m && m <= nowMonth && m >= since) setMonth(m); };
     const [members, setMembers] = useState(() => (CACHED_USER ? getStaleMembers() : null));
     // { "2026-11": { transactions, settlements, wallet } } เริ่มจากภาพล่าสุดที่จำไว้ แล้วอัปเดตสดทับ
     const [byMonth, setByMonth] = useState(() => {
@@ -121,7 +127,7 @@ function App() {
             if (t === "add") { setSheet("menu"); setTab("home"); try { history.replaceState(null, "", location.pathname + "#home"); } catch (e) { /* ไม่เป็นไร */ } }
             else if (parseDeep(t)) { setDeep(parseDeep(t)); setTab("list"); }
             else if (parseCardLink(t)) { setCardSheet({ kind: "detail", id: parseCardLink(t) }); setTab("me"); }
-            else if (t && ["home", "list", "bills", "wallet", "clear", "me"].includes(t)) setTab(pageOf(t));
+            else if (t && (["home", "list", "bills", "wallet", "clear", "me"].includes(t) || parseListMonth(t))) { openListMonth(t); setTab(pageOf(t)); }
         }).catch((e) => { if (!CACHED_USER) setAuth({ state: "error", message: e.message }); else console.warn("signIn:", e.message); });
     }, []);
     useEffect(() => { onLoginExpired(() => setLoginExpired(true)); }, []);
@@ -129,7 +135,7 @@ function App() {
         const h = () => {
             const t = location.hash.slice(1);
             const d = parseDeep(t);
-            if (d) { setDeep(d); setTab("list"); } else if (parseCardLink(t)) { setCardSheet({ kind: "detail", id: parseCardLink(t) }); setTab("me"); } else setTab(pageOf(t));
+            if (d) { setDeep(d); setTab("list"); } else if (parseCardLink(t)) { setCardSheet({ kind: "detail", id: parseCardLink(t) }); setTab("me"); } else { openListMonth(t); setTab(pageOf(t)); }
         };
         addEventListener("hashchange", h);
         return () => removeEventListener("hashchange", h);

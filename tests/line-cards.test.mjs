@@ -202,3 +202,33 @@ test("การ์ดยืนยันรายรับ: มียอด ช�
     assert.ok(!/\p{Extended_Pictographic}/u.test(json), "การ์ดต้องไม่มี emoji");
     assert.match(buildIncomeSavedCard({ monthLabel: "x", desc: "y", amount: 10.5 }).altText, /฿10\.50/);
 });
+
+test("การ์ดเตือนยอดค้าง: การ์ด ยอดนี้มาจากอะไร รวมแล้วเท่ายอดที่ต้องโอน", async () => {
+    const { oweBreakdown, computeMonthBalances, buildSettlementPlan } = await import("../lib/ledger.mjs");
+    const { buildReminderCard } = await import("../lib/line-cards.mjs");
+    const month = "2026-11";
+    const transactions = [
+        { date: "2026-11-03", desc: "ค่าไฟ", amount: 900, payer: "CARE", splits: { CARE: 300, GAME: 300, BEN: 300 } },
+        { date: "2026-11-05", desc: "ข้าวเย็น", amount: 1000, payer: "BEN", splits: { BEN: 500, GAME: 500 } },
+        { date: "2026-11-06", desc: "เน็ต", amount: 600, payer: "GAME", splits: { CARE: 200, GAME: 200, BEN: 200 } },
+        { date: "2026-11-07", desc: "กาแฟ", amount: 60, payer: "GAME" }
+    ];
+    const settlements = [{ month, from: "GAME", to: "CARE", amount: 100, status: "verified" }];
+    const b = oweBreakdown({ name: "GAME", transactions, settlements, month });
+    assert.deepEqual(b.items.map((x) => x.desc), ["ข้าวเย็น", "ค่าไฟ", "เน็ต"]); // ไม่รวมกาแฟ (ไม่มี splits)
+    assert.equal(b.share, 1000);
+    assert.equal(b.paid, 600);
+    assert.equal(b.sent, 100);
+    const { balances } = computeMonthBalances({ memberNames: ["GAME", "CARE", "BEN"], transactions, settlements, month });
+    assert.equal(b.owe, -balances.GAME / 100); // ตรงกับยอดสุทธิของระบบ
+    const planTotal = buildSettlementPlan(balances).filter((l) => l.from === "GAME").reduce((a, l) => a + l.amount, 0);
+    assert.equal(Math.round(b.owe), planTotal); // แผนโอนเป็นบาทอยู่แล้ว
+
+    const card = buildReminderCard({ monthLabel: "พ.ย. 2569", month, debts: [{ to: "BEN", amount: 300 }], breakdown: b });
+    assert.equal(card.contents.type, "carousel");
+    const last = JSON.stringify(card.contents.contents.at(-1));
+    assert.ok(last.includes("ยอดนี้มาจากอะไร") && last.includes("ข้าวเย็น") && last.includes("#list=2026-11"));
+    // ไม่มีบิลกลุ่ม = การ์ดเดิมใบเดียว
+    const solo = buildReminderCard({ monthLabel: "x", debts: [{ to: "B", amount: 50 }], breakdown: { items: [] } });
+    assert.equal(solo.contents.type, "bubble");
+});
