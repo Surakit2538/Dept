@@ -177,6 +177,9 @@ test("การ์ดเตือนหนี้: การ์ดละคน �
     assert.equal(card.contents.contents.slice(0, 5).filter((b) => qrOf(b).length).length, 4);
     assert.ok(JSON.stringify(card.contents.contents[1]).includes("https://liff.line.me/2008948704-db2goT00#clear"));
     assert.match(card.altText, /เตือนยอดค้างชำระ ฿186 ให้ 5 คน/);
+    // ส่งสลิป = ปุ่มใต้แชตเปิดอัลบั้ม (ไม่มีปุ่ม ส่งสลิป ในการ์ดแล้ว)
+    assert.equal(card.quickReply.items[0].action.type, "cameraRoll");
+    assert.ok(!JSON.stringify(card.contents).includes('"label":"ส่งสลิป"'));
     const none = buildReminderCard({ monthLabel: "x", debts: [{ to: "B", amount: 50 }] });
     assert.equal(none.contents.type, "bubble");
     assert.equal(none.contents.body.contents.filter((x) => x.type === "image").length, 0);
@@ -211,11 +214,12 @@ test("การ์ดเตือนยอดค้าง: การ์ด ย�
         { date: "2026-11-03", desc: "ค่าไฟ", amount: 900, payer: "CARE", splits: { CARE: 300, GAME: 300, BEN: 300 } },
         { date: "2026-11-05", desc: "ข้าวเย็น", amount: 1000, payer: "BEN", splits: { BEN: 500, GAME: 500 } },
         { date: "2026-11-06", desc: "เน็ต", amount: 600, payer: "GAME", splits: { CARE: 200, GAME: 200, BEN: 200 } },
-        { date: "2026-11-07", desc: "กาแฟ", amount: 60, payer: "GAME" }
+        { date: "2026-11-07", desc: "กาแฟ", amount: 60, payer: "GAME" },
+        { date: "2026-11-08", desc: "UNIQLO", amount: 990, payer: "GAME", splits: { GAME: 990 } }
     ];
     const settlements = [{ month, from: "GAME", to: "CARE", amount: 100, status: "verified" }];
     const b = oweBreakdown({ name: "GAME", transactions, settlements, month });
-    assert.deepEqual(b.items.map((x) => x.desc), ["ข้าวเย็น", "ค่าไฟ", "เน็ต"]); // ไม่รวมกาแฟ (ไม่มี splits)
+    assert.deepEqual(b.items.map((x) => x.desc), ["ข้าวเย็น", "ค่าไฟ", "เน็ต"]); // ไม่รวมกาแฟ (ไม่มี splits) และ UNIQLO (จ่ายเองหารเองคนเดียว)
     assert.equal(b.share, 1000);
     assert.equal(b.paid, 600);
     assert.equal(b.sent, 100);

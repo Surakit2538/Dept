@@ -576,7 +576,7 @@ button.more { background: transparent; border: 0; cursor: pointer; padding: 0; f
 /* ---------- กันซูมบนมือถือ ----------
    - touch-action: manipulation ปิดการแตะสองครั้งเพื่อซูม
    - iOS จะซูมเองเมื่อแตะช่องกรอกที่ตัวอักษรเล็กกว่า 16px จึงให้ช่องกรอกบนมือถือเป็น 16px ขึ้นไป */
-html, body { touch-action: manipulation; }
+html, body { touch-action: manipulation; overflow-x: clip; } /* แอนิเมชันเปลี่ยนแท็บ (.page-swap เลื่อน 22px) ทำให้หน้ากว้างเกินจอชั่วคราว iPhone เลยเลื่อนซ้ายขวาค้างได้ */
 @media (max-width: 959px) {
   input, select, textarea { font-size: max(16px, 1em); }
   .mini-select { font-size: 16px; }
