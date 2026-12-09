@@ -100,3 +100,11 @@ test("จำการล็อกอินบนเว็บ: รหัสเว
     assert.ok(read("web/src/data.js").includes('const WEB_TOKEN_KEY = "dm:v2:webtoken"'), "ต้องขึ้นต้นด้วย dm:v2: เพื่อให้ออกจากระบบแล้วถูกล้าง");
     assert.deepEqual(JSON.parse(read("vercel.json")).regions, ["sin1"], "เซิร์ฟเวอร์ต้องอยู่สิงคโปร์ ใกล้ฐานข้อมูล");
 });
+
+test("รหัส iPhone/iPad ใช้ได้พร้อมกัน 3 เครื่อง: สร้างรหัสใหม่ยกเลิกเฉพาะตัวที่เก่าที่สุดเมื่อเกิน", () => {
+    const dt = read("api/device-token.js");
+    assert.match(dt, /const DEVICE_TOKENS_KEEP = 3;/);
+    assert.match(dt, /const keep = kind === "device" \? DEVICE_TOKENS_KEEP : WEB_TOKENS_KEEP;/);
+    assert.match(dt, /\.slice\(keep - 1\)/);
+    assert.doesNotMatch(dt, /kind === "device"\s*\?\s*sameKind\s*:/, "ห้ามกลับไปยกเลิกรหัสเครื่องเดิมทั้งหมด");
+});

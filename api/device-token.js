@@ -6,6 +6,7 @@ import { createMemberLogin } from "../lib/member-login.mjs";
 const db = getDbInstance();
 const WEB_TOKEN_DAYS = 30; // เว็บจำการล็อกอินได้ 30 วัน
 const WEB_TOKENS_KEEP = 5; // เก็บรหัสเว็บได้หลายเบราว์เซอร์ ไม่เกิน 5 ตัวต่อคน
+const DEVICE_TOKENS_KEEP = 3; // รหัส iPhone/iPad ใช้ได้พร้อมกันไม่เกิน 3 เครื่องต่อคน (เจ้าของขอ 9 ธ.ค. 2569: มีทั้ง iPhone และ iPad ไม่อยากสลับ)
 // ล็อกอินเว็บ + บัตรผ่าน Firebase (lib/member-login.mjs) ปิดการสมัครเอง: ต้องมีชื่อที่ผู้ดูแลเพิ่มไว้ก่อน
 const memberLogin = createMemberLogin({
     db,
@@ -161,7 +162,7 @@ export default async function handler(req, res) {
         }
 
         // POST: สร้าง token ใหม่
-        //   kind "device" (ค่าเริ่มต้น, iPhone): ยกเลิกรหัส iPhone เดิมของคนนี้ (เหมือนเดิม) แต่ไม่แตะรหัสของเว็บ
+        //   kind "device" (ค่าเริ่มต้น, iPhone/iPad): ใช้ได้พร้อมกันไม่เกิน 3 เครื่อง เกินแล้วยกเลิกตัวที่เก่าที่สุด ไม่แตะรหัสของเว็บ
         //   kind "web" (เว็บจำการล็อกอิน): อายุ 30 วัน เก็บได้หลายเบราว์เซอร์ ยกเลิกเฉพาะตัวเก่าที่เกิน 5 ตัว ไม่แตะรหัส iPhone
         if (req.method === "POST") {
             const kind = body.kind === "web" ? "web" : "device";
@@ -173,9 +174,10 @@ export default async function handler(req, res) {
                 )
             );
             const sameKind = oldTokensSnap.docs.filter((d) => (d.data().kind || "device") === kind);
-            const toRevoke = kind === "device"
-                ? sameKind
-                : sameKind.sort((a, b) => String(b.data().createdAt || "").localeCompare(String(a.data().createdAt || ""))).slice(WEB_TOKENS_KEEP - 1);
+            const keep = kind === "device" ? DEVICE_TOKENS_KEEP : WEB_TOKENS_KEEP;
+            const toRevoke = sameKind
+                .sort((a, b) => String(b.data().createdAt || "").localeCompare(String(a.data().createdAt || "")))
+                .slice(keep - 1); // เก็บตัวใหม่สุด keep-1 ตัว + ตัวที่กำลังสร้าง
             await Promise.all(toRevoke.map((d) => updateDoc(d.ref, { revoked: true, revokedAt: new Date().toISOString() })));
 
             // สร้าง Token สุ่ม 24 bytes (base64url) เก็บแค่ hash ลง Firestore (ห้ามเก็บ token ดิบ)

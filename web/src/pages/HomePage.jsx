@@ -103,6 +103,33 @@ export function OweCards({ m, profiles = [], month = "", nowMonth = "" }) {
     );
 }
 
+/** การ์ดทางเข้าสรุปเชิงลึก: ยอดใช้ไป + เทียบเดือนก่อน + คาดว่าเกินงบไหม + แท่งรายวันเล็กๆ แตะแล้วเปิดหน้าสรุป */
+export function InsightCard({ ins, onOpen, month, nowMonth }) {
+    if (!ins || ins.count === 0) return null;
+    const days = ins.daily.filter((d) => !d.future).slice(-10);
+    const max = Math.max(1, ...days.map((d) => d.sat));
+    const c = ins.compare;
+    const f = ins.forecast;
+    return (
+        <button type="button" class="card ins-card" onClick={onOpen} aria-label="เปิดสรุปเชิงลึก">
+            <span class="ins-l">
+                <span class="lbl">{month === nowMonth ? "ใช้ไปเดือนนี้" : `ใช้ไป ${monthLabel(month)}`}</span>
+                <span class="mid num">{baht(ins.totalSat / 100, { decimals: 2 })}</span>
+                <span class="ins-tags">
+                    {c && c.pct !== 0 && <span class={`ins-tag ${c.pct > 0 ? "up" : "dn"}`}>{c.pct > 0 ? "มากกว่า" : "น้อยกว่า"} {monthShort(c.prevMonth)} {Math.abs(c.pct)}%</span>}
+                    {f && f.budgetSat > 0 && <span class={`ins-tag ${f.over ? "up" : "dn"}`}>{f.over ? "คาดว่าเกินงบ" : "คาดว่าอยู่ในงบ"}</span>}
+                </span>
+            </span>
+            <span class="ins-r">
+                <svg viewBox="0 0 104 40" width="104" height="40" aria-hidden="true">
+                    {days.map((d, i) => { const h = Math.max(3, Math.round((d.sat / max) * 38)); return <rect key={d.day} x={i * 10.5} y={40 - h} width="7" height={h} rx="3.5" class={d.today ? "td" : ""} />; })}
+                </svg>
+                <span class="ins-go">ดูสรุป<Icon name="right" size={14} /></span>
+            </span>
+        </button>
+    );
+}
+
 /** บิลรายเดือนที่จะถึง (แบบ Datebell): การ์ดใหญ่ "อีก N วัน" + บิลถัดไปอีก 2 ใบ แตะแล้วเปิดปฏิทินบิล */
 function NextBills({ sched, me, onOpen, onCard, pictures = {} }) {
     const up = (sched && sched.upcoming) || [];
@@ -364,13 +391,14 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
     );
 }
 
-export function HomePage({ model, series, month, onMonth, onAddIncome, profiles = [], today = "", nowMonth = "", since = "", onNeedYear, bm = null, onBudget = null, bills = null, me = "", onBills = () => {}, onCard = null }) {
+export function HomePage({ model, series, month, onMonth, onAddIncome, profiles = [], today = "", nowMonth = "", since = "", onNeedYear, bm = null, onBudget = null, bills = null, me = "", onBills = () => {}, onCard = null, insight = null, onInsight = () => {} }) {
     const now = nowMonth || month;
     return (
         <div class="home-grid">
             <div class="col">
                 <Hero m={model} onAddIncome={onAddIncome} today={today} bm={bm} onBudget={onBudget} />
                 <OweCards m={model} profiles={profiles} month={month} nowMonth={now} />
+                <InsightCard ins={insight} onOpen={onInsight} month={month} nowMonth={now} />
                 {month === now && <NextBills sched={bills} me={me} onOpen={onBills} onCard={onCard} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} />}
                 <Categories cats={model.categories} bm={bm} onBudget={onBudget} />
             </div>

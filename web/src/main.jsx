@@ -4,7 +4,7 @@ import "./styles.css";
 import { Loader } from "./icons.jsx";
 import { readReceipt } from "./data.js";
 import { signIn, onLoginExpired, relogin, getLoginDiag, getCachedUser, setCachedUser, loadSnapshot, saveSnapshot, deleteWalletEntry, fetchWalletEntry, getStaleMembers, loadMembers, loadProfiles, loadPastMonth, watchMonth, loadWalletMonths, addWallet, saveBill, bangkokToday, clearCache, invalidateMonth, loadPlan, saveBudget, saveGoal, moveGoal, deleteGoal, saveSharedGoal, moveSharedGoal, deleteSharedGoal, leaveSharedGoal, loadBillSchedule, loadCards, saveCard, deleteCard, setCardPaid, readPrivacy, readSeeAll, setSeeAll, readScopeFor, setReadScope, loadClearPlan } from "./data.js";
-import { buildHomeModel, buildMonthly, buildClearModel, buildWalletModel, buildBillsModel, buildBudgetModel, buildBillSchedule, suggestPeople, lastMonths, shiftMonth, validPromptpay } from "./model.js";
+import { buildHomeModel, buildInsightModel, buildMonthly, buildClearModel, buildWalletModel, buildBillsModel, buildBudgetModel, buildBillSchedule, suggestPeople, lastMonths, shiftMonth, validPromptpay } from "./model.js";
 import { MonthPicker, Shell, Skeleton, ErrorState, Lazy, PageSwap } from "./ui.jsx";
 import { HomePage } from "./pages/HomePage.jsx";
 
@@ -17,6 +17,7 @@ const loadOnboard = () => import("./onboard.jsx");
 const loadPlanUi = () => import("./plan.jsx");
 const loadBillCal = () => import("./billcal.jsx");
 const loadCardsUi = () => import("./cards.jsx");
+const loadInsight = () => import("./insight.jsx");
 
 const CACHED_USER = getCachedUser();
 // ขอบเขตการอ่านตอนเปิดแอป (ซ่อนข้อมูลของคนอื่นแล้ว = อ่านเฉพาะบิลที่มีชื่อเรา) ตั้งก่อนอ่านภาพที่จำไว้
@@ -81,6 +82,7 @@ function App() {
     const [plan, setPlan] = useState(null); // งบ + เป้าเก็บเงิน (wallet_plan) อ่านครั้งเดียว จำไว้ 10 นาที
     const [billRaw, setBillRaw] = useState(null); // แม่แบบบิลรายเดือน (กลุ่ม + ส่วนตัว) สำหรับการ์ดบิลถัดไปและปฏิทินบิล
     const [billCal, setBillCal] = useState(false);
+    const [insightOpen, setInsightOpen] = useState(false); // หน้าสรุปเชิงลึก (เดือนที่เลือกดูบนหน้าแรก)
     const [cardsData, setCardsData] = useState(null); // บัตรเครดิต { enabled, cards } (เฉพาะคนที่ผู้ดูแลเปิดให้)
     const [cardSheet, setCardSheet] = useState(() => { const id = parseCardLink(readTarget()); return id ? { kind: "detail", id } : null; }); // { kind: "add" } | { kind: "edit", card } | { kind: "detail", id }
     const [privacy, setPrivacy] = useState(() => readPrivacy()); // { hide, super } จากเซิร์ฟเวอร์ (null = ยังไม่รู้ รอถามก่อนอ่านบิล)
@@ -175,7 +177,7 @@ function App() {
         return watchMonth(nowMonth, (d) => { if (d.error) setLoadError(true); else patchMonth(nowMonth, d); });
     }, [auth.state, nowMonth, privacyKnown, scope]);
     // เดือนที่ผ่านมาแล้ว (เดือนที่เลือกดู + ทั้ง 12 เดือนเมื่อเปิดปฏิทินแบบปี): อ่านครั้งเดียวแล้วจำไว้ 1 วัน
-    const wantedMonths = useMemo(() => [...new Set([...(wide ? lastMonths(nowMonth, MONTHS_BACK) : []), month])].filter((m) => m !== nowMonth), [nowMonth, month, wide]);
+    const wantedMonths = useMemo(() => [...new Set([...(wide ? lastMonths(nowMonth, MONTHS_BACK) : []), month, shiftMonth(month, -1)])].filter((m) => m !== nowMonth), [nowMonth, month, wide]);
     // กระเป๋า: เรียก API ครั้งเดียวได้ทั้งเดือนนี้และเดือนที่ยังไม่มีในเครื่อง
     useEffect(() => {
         if (auth.state !== "ok") return;
@@ -256,6 +258,9 @@ function App() {
     // แท็บ ฉัน ใช้เดือนปัจจุบันเสมอ หน้าแรกใช้เดือนที่เลือกดู
     const nowModel = useMemo(() => (all ? (month === nowMonth ? model : buildHomeModel({ name: auth.user.name, month: nowMonth, today, members, transactions: all.transactions, settlements: all.settlements, walletItems: all.wallet, planLines: planOf(nowMonth) })) : null), [all, model, month, nowMonth, scope, clearPlans]);
     const bmHome = useMemo(() => (plan && model ? buildBudgetModel(plan, model, today) : null), [plan, model, today]);
+    // สรุปเชิงลึกของเดือนที่ดูอยู่ (เทียบเดือนก่อนเมื่อข้อมูลเดือนก่อนมาครบ)
+    const prevReady = Boolean(done(shiftMonth(month, -1)));
+    const insightM = useMemo(() => (all ? buildInsightModel({ name: auth.user.name, month, today, transactions: all.transactions, walletItems: all.wallet, prevReady, bm: bmHome }) : null), [all, auth, month, today, prevReady, bmHome]);
     const bmNow = useMemo(() => (plan && nowModel ? buildBudgetModel(plan, nowModel, today) : null), [plan, nowModel, today]);
     const billSched = useMemo(() => (billRaw && auth.state === "ok" ? buildBillSchedule({ me: auth.user.name, month: nowMonth, today, group: billRaw.group, personal: billRaw.personal, cards: cardsData && cardsData.enabled ? cardsData.cards : [] }) : null), [billRaw, auth, nowMonth, today, cardsData]);
     const cardDo = (p, msg) => p.then(() => loadCards({ force: true })).then((d) => { setCardsData(d); if (msg) setToast(msg); return d; });
@@ -310,7 +315,7 @@ function App() {
     const needsData = page !== "me";
     let body;
     if (needsData && loadError) body = <ErrorState onRetry={refreshAll} />;
-    else if (page === "home") body = model ? <HomePage model={model} series={series} month={month} onMonth={setMonth} onAddIncome={() => setSheet("income")} profiles={profiles || []} today={today} nowMonth={nowMonth} since={since} onNeedYear={() => setWide(true)} bm={bmHome} onBudget={plan ? () => setPlanSheet({ kind: "budget" }) : null} bills={billSched} me={auth.user.name} onBills={() => setBillCal(true)} onCard={(id) => setCardSheet({ kind: "detail", id })} /> : <Skeleton blocks={5} />;
+    else if (page === "home") body = model ? <HomePage model={model} series={series} month={month} onMonth={setMonth} onAddIncome={() => setSheet("income")} profiles={profiles || []} today={today} nowMonth={nowMonth} since={since} onNeedYear={() => setWide(true)} bm={bmHome} onBudget={plan ? () => setPlanSheet({ kind: "budget" }) : null} bills={billSched} me={auth.user.name} onBills={() => setBillCal(true)} onCard={(id) => setCardSheet({ kind: "detail", id })} insight={insightM} onInsight={() => setInsightOpen(true)} /> : <Skeleton blocks={5} />;
     else if (page === "list") body = billsM && walletM ? <Lazy load={loadList} name="ListPage" fallback={<Skeleton blocks={3} />} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} bills={billsM} wallet={walletM} month={month} today={today} search={search} onSearch={setSearch} me={auth.user.name} isAdmin={auth.user.isAdmin} isSuper={isSuper} openFrom={nowMonth + "-01"} privateMode={Boolean(scope)} cards={myCards} version={reload} openEdit={openEdit} onSplit={startSplit} members={members || []} onChanged={() => changed()} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={3} />;
     else if (page === "clear") body = clearM && profiles ? <Lazy load={loadClear} name="ClearPage" fallback={<Skeleton blocks={2} />} model={clearM} profiles={profiles} month={month} back={walletM ? { receivedSat: walletM.receivedBackSat, paidSat: walletM.paidBackSat } : null} onChanged={() => changed()} isAdmin={auth.user.isAdmin} privateMode={Boolean(scope)} adminName={auth.user.name} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={2} />;
     else body = profiles ? <Lazy load={loadMe} name="MePage" fallback={<Skeleton blocks={2} />} auth={auth} profiles={profiles} onSaved={() => setProfiles(null)} onRefresh={refreshAll} onMembers={() => { loadProfiles().then(setProfiles).catch(() => setProfiles(null)); setReload((n) => n + 1); }} onToast={setToast} transactions={all ? all.transactions : []} onDataChanged={(m) => changed(m)} bm={bmNow} onBudget={() => setPlanSheet({ kind: "budget" })} onGoalAdd={() => setPlanSheet({ kind: "goal" })} onGoalMove={(goal, dir) => setPlanSheet({ kind: "move", goal, dir })} onGoalEdit={(goal) => setPlanSheet({ kind: "goal", goal })} onGoalShared={(goal) => setPlanSheet({ kind: "shared", goal })} cards={cardsData} privacy={privacy} seeAll={seeAll} onSeeAll={onSeeAll} onPrivacy={onPrivacy} onCardAdd={() => setCardSheet({ kind: "add" })} onCardOpen={(c) => setCardSheet({ kind: "detail", id: c.id })} /> : <Skeleton blocks={2} />;
@@ -338,6 +343,7 @@ function App() {
                 onSave={(c) => cardDo(saveCard(c), c.id ? "แก้บัตรแล้ว" : "เพิ่มบัตรแล้ว")} onDelete={(id) => cardDo(deleteCard(id), "ลบบัตรแล้ว")} />}
             {cardOpen && <Lazy load={loadCardsUi} name="CardDetailSheet" card={cardOpen} onClose={() => setCardSheet(null)} onEdit={(c) => setCardSheet({ kind: "edit", card: c })}
                 onPaid={(id, paid, key) => cardDo(setCardPaid(id, paid, key), paid ? "จ่ายแล้ว ไม่เตือนรอบนี้อีก" : "ยกเลิก จ่ายแล้ว").catch((e) => setToast(e.message))} />}
+            {insightOpen && insightM && <Lazy load={loadInsight} name="InsightSheet" ins={insightM} month={month} onMonth={setMonth} since={since} nowMonth={nowMonth} onClose={() => setInsightOpen(false)} />}
             {billCal && billRaw && <Lazy load={loadBillCal} name="BillCalendarSheet" data={{ ...billRaw, cards: cardsData && cardsData.enabled ? cardsData.cards : [] }} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} me={auth.user.name} today={today} onClose={() => setBillCal(false)} />}
             {planSheet && planSheet.kind === "budget" && <Lazy load={loadPlanUi} name="BudgetSheet" plan={plan} nowMonth={nowMonth} suggestSat={bmNow ? bmNow.suggestSat : 0} onClose={() => setPlanSheet(null)} onSave={(b) => planDo(saveBudget(b), b.clear ? "กลับไปใช้งบปกติแล้ว" : "บันทึกงบแล้ว")} />}
             {planSheet && planSheet.kind === "move" && <Lazy load={loadPlanUi} name="GoalMoveSheet" goal={planSheet.goal} dir={planSheet.dir} month={nowMonth} onClose={() => setPlanSheet(null)} onMove={(id, a, dir) => planDo((planSheet.goal.shared ? moveSharedGoal : moveGoal)(id, a, dir), dir === "out" ? "ถอนออกจากเป้าแล้ว" : "เก็บเข้าเป้าแล้ว")} />}

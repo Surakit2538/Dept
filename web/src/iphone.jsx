@@ -204,7 +204,7 @@ export function IphoneSheet({ onClose }) {
     return (
         <Sheet title="ตั้งค่า iPhone" onClose={onClose} class="sheet-wide">
             <div class="ip-wrap">
-                <p class="ip-desc">ติดตั้ง Widget และบันทึกรายจ่ายอัตโนมัติ (สลิป, SMS บัตร, อีเมลธนาคาร) ทำครั้งเดียวต่อเครื่อง</p>
+                <p class="ip-desc">ติดตั้ง Widget และบันทึกรายจ่ายอัตโนมัติ (สลิป, SMS บัตร, อีเมลธนาคาร) ทำครั้งเดียวต่อเครื่อง ใช้ได้พร้อมกัน 3 เครื่อง (เช่น iPhone กับ iPad)</p>
                 
                 {/* สลับมุมมอง */}
                 <div class="seg ip-seg" role="tablist" aria-label="เลือกมุมมอง">
@@ -376,7 +376,7 @@ export function IphoneSheet({ onClose }) {
                         <details class="ip-details">
                             <summary>ยกเลิกรหัสอุปกรณ์ (กรณีเครื่องหาย)</summary>
                             <div class="ip-danger-box">
-                                <p class="lbl">ยกเลิกการเข้าถึงของ Widget และคำสั่งลัดบนเครื่องเดิมทั้งหมด</p>
+                                <p class="lbl">ยกเลิกการเข้าถึงของ Widget และคำสั่งลัดบนทุกเครื่อง (iPhone และ iPad) ต้องติดตั้งใหม่ทุกเครื่อง</p>
                                 <button type="button" class="btn ghost danger sm" disabled={busy} onClick={revoke}>
                                     <Icon name="trash" size={14} /> ยกเลิกรหัสอุปกรณ์ทั้งหมด
                                 </button>

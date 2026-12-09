@@ -536,3 +536,130 @@ export function buildBill(f) {
         summary: people.includes(payer) ? `หารกับเพื่อน ${people.length} คน (รวมผู้จ่าย)` : `จ่ายแทน ${people.length} คน (ไม่มีส่วนของผู้จ่าย)`
     };
 }
+
+/* ---------- สรุปเชิงลึก (การ์ดหน้าแรก + หน้าสรุป) ---------- */
+const TH_DOW_FULL = ["วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"];
+
+/** รายจ่ายของฉันในเดือนหนึ่ง: ส่วนของฉันในบิลกลุ่ม + รายจ่ายส่วนตัว (ชุดเดียวกับหมวดหน้าแรก) หน่วยสตางค์ */
+function mySpendItems(me, month, transactions, walletItems) {
+    const out = [];
+    for (const t of transactions || []) {
+        if (!t || monthOfDate(t.date) !== month) continue;
+        const sat = shareOf(t, me);
+        if (sat > 0) out.push({ date: t.date, day: Number(String(t.date).slice(8, 10)), desc: t.desc || "", icon: t.icon, sat });
+    }
+    for (const x of walletItems || []) {
+        if (!x || x.type !== "expense" || monthOfDate(x.date) !== month) continue;
+        const sat = Math.round(Number(x.amount) * 100);
+        if (sat > 0) out.push({ date: x.date, day: Number(String(x.date).slice(8, 10)), desc: x.desc || "", icon: x.icon, sat });
+    }
+    return out;
+}
+
+const sumSat = (items) => items.reduce((a, x) => a + x.sat, 0);
+
+/**
+ * สรุปเชิงลึกของเดือน (ฟังก์ชันล้วน) คำนวณจากข้อมูลที่เว็บโหลดไว้แล้ว ไม่อ่านฐานข้อมูลเพิ่ม
+ * - เดือนนี้: เทียบกับ "ช่วงวันเดียวกัน" ของเดือนก่อน และคาดการณ์ยอดสิ้นเดือน (เฉลี่ยต่อวันที่ผ่านมา x จำนวนวันทั้งเดือน)
+ * - เดือนที่จบแล้ว: เทียบทั้งเดือน ไม่มีคาดการณ์
+ * prevReady = ข้อมูลเดือนก่อนโหลดครบแล้ว (ยังไม่ครบ = ยังไม่เทียบ) · bm = buildBudgetModel ของเดือนเดียวกัน (ไม่มี = ไม่เทียบงบ)
+ */
+export function buildInsightModel({ name, month, today = "", transactions = [], walletItems = [], prevReady = true, bm = null }) {
+    const me = normalizeName(name);
+    const dim = daysInMonth(month);
+    const isNow = today.startsWith(month);
+    const elapsed = isNow ? Number(today.slice(8, 10)) : dim;
+    const items = mySpendItems(me, month, transactions, walletItems);
+    const totalSat = sumSat(items);
+
+    const daySat = {};
+    for (const x of items) daySat[x.day] = (daySat[x.day] || 0) + x.sat;
+    const daily = [];
+    for (let d = 1; d <= dim; d++) daily.push({ day: d, sat: daySat[d] || 0, future: d > elapsed, today: isNow && d === elapsed });
+    const maxDaySat = Math.max(0, ...daily.map((d) => d.sat));
+    const avgSat = elapsed > 0 ? Math.round(totalSat / elapsed) : 0;
+    const zeroDays = daily.filter((d) => !d.future && d.sat === 0).length;
+
+    // เทียบเดือนก่อน (ช่วงวันเดียวกันถ้าเป็นเดือนนี้)
+    const prevMonth = shiftMonth(month, -1);
+    const prevUpTo = Math.min(elapsed, daysInMonth(prevMonth));
+    const prevItems = prevReady ? mySpendItems(me, prevMonth, transactions, walletItems).filter((x) => !isNow || x.day <= prevUpTo) : [];
+    const prevSat = sumSat(prevItems);
+    const compare = prevReady && prevSat > 0 ? {
+        prevMonth,
+        label: isNow ? `ช่วงเดียวกันของ ${monthShort(prevMonth)}` : monthShort(prevMonth),
+        prevSat,
+        diffSat: totalSat - prevSat,
+        pct: Math.round(((totalSat - prevSat) / prevSat) * 100)
+    } : null;
+
+    // หมวด + หมวดที่เปลี่ยนมากสุดเทียบเดือนก่อน
+    const catOf = (list) => { const c = {}; for (const x of list) { const k = categoryOf(x.icon); c[k] = (c[k] || 0) + x.sat; } return c; };
+    const cur = catOf(items);
+    const prev = catOf(prevItems);
+    const labelOf = Object.fromEntries(CATEGORIES.map((c) => [c.key, c.label]));
+    const cats = Object.entries(cur).map(([key, sat]) => ({ key, label: labelOf[key] || key, sat, percent: totalSat > 0 ? Math.round((sat / totalSat) * 100) : 0 }))
+        .sort((a, b) => b.sat - a.sat);
+    const catDeltas = compare
+        ? [...new Set([...Object.keys(cur), ...Object.keys(prev)])]
+            .map((key) => ({ key, label: labelOf[key] || key, sat: cur[key] || 0, diffSat: (cur[key] || 0) - (prev[key] || 0) }))
+            .filter((c) => Math.abs(c.diffSat) >= 100)
+            .sort((a, b) => Math.abs(b.diffSat) - Math.abs(a.diffSat))
+            .slice(0, 3)
+        : [];
+
+    // ร้าน/รายการที่จ่ายบ่อย (ชื่อเดียวกัน ไม่สนตัวพิมพ์เล็กใหญ่) อย่างน้อย 2 ครั้ง
+    const shopMap = new Map();
+    for (const x of items) {
+        const nm = String(x.desc || "").trim();
+        if (!nm || nm === "ไม่ระบุ") continue;
+        const k = nm.toLowerCase();
+        const s = shopMap.get(k) || { name: nm, icon: x.icon, count: 0, sat: 0 };
+        s.count += 1;
+        s.sat += x.sat;
+        shopMap.set(k, s);
+    }
+    const shops = [...shopMap.values()].filter((s) => s.count >= 2).sort((a, b) => b.count - a.count || b.sat - a.sat).slice(0, 3);
+
+    // คาดการณ์สิ้นเดือน (เดือนนี้ ผ่านมาอย่างน้อย 3 วัน)
+    let forecast = null;
+    if (isNow && elapsed >= 3 && totalSat > 0) {
+        const sat = Math.round((totalSat / elapsed) * dim);
+        const st = bm && bm.status && bm.status.set ? bm.status : null;
+        forecast = {
+            sat,
+            budgetSat: st ? st.budgetSat : 0,
+            over: st ? sat > st.budgetSat : false,
+            perDaySat: st && bm.perDaySat > 0 ? bm.perDaySat : 0,
+            daysLeft: dim - elapsed
+        };
+    }
+
+    // ข้อสังเกต (ไม่เกิน 2 ข้อ)
+    const notes = [];
+    if (elapsed >= 14 && totalSat > 0) {
+        const dowSum = [0, 0, 0, 0, 0, 0, 0];
+        const dowN = [0, 0, 0, 0, 0, 0, 0];
+        for (const d of daily) {
+            if (d.future) continue;
+            const w = new Date(`${month}-${String(d.day).padStart(2, "0")}T12:00:00Z`).getUTCDay();
+            dowSum[w] += d.sat;
+            dowN[w] += 1;
+        }
+        let best = 0;
+        for (let i = 1; i < 7; i++) if (dowN[i] && dowSum[i] / dowN[i] > dowSum[best] / (dowN[best] || 1)) best = i;
+        const bestAvg = dowSum[best] / (dowN[best] || 1);
+        const restN = dowN.reduce((a, b) => a + b, 0) - dowN[best];
+        const restAvg = restN > 0 ? (dowSum.reduce((a, b) => a + b, 0) - dowSum[best]) / restN : 0;
+        if (restAvg > 0 && bestAvg >= restAvg * 1.5) {
+            const r = bestAvg / restAvg;
+            notes.push(`${TH_DOW_FULL[best]}ใช้มากกว่าวันอื่นเฉลี่ย ${r >= 2.95 ? Math.round(r) : r.toFixed(1)} เท่า`);
+        }
+    }
+    const biggest = items.slice().sort((a, b) => b.sat - a.sat)[0];
+    if (biggest && totalSat > 0 && biggest.sat / totalSat >= 0.2 && items.length >= 3) {
+        notes.push(`รายการใหญ่สุด ${biggest.desc || "ไม่ระบุ"} ${baht(biggest.sat / 100)} คิดเป็น ${Math.round((biggest.sat / totalSat) * 100)}% ของยอดทั้งเดือน`);
+    }
+
+    return { month, isNow, dim, elapsed, totalSat, count: items.length, avgSat, zeroDays, daily, maxDaySat, compare, cats, catDeltas, shops, forecast, notes };
+}
