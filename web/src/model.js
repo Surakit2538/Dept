@@ -642,7 +642,10 @@ export function buildInsightModel({ name, month, today = "", transactions = [], 
     if (isNow && elapsed >= 3 && totalSat > 0) {
         const sorted = items.map((x) => x.sat).sort((a, b) => a - b);
         const median = sorted[Math.floor(sorted.length / 2)] || 0;
-        const oneOffSat = sumSat(items.filter((x) => x.sat > 50000 && x.sat > median * 5));
+        const big = items.filter((x) => x.sat > 50000 && x.sat > median * 5);
+        const oneOffSat = sumSat(big);
+        // ชื่อรายการก้อนใหญ่ที่ไม่นับ (มากสุด 2 รายการ) ให้หน้าสรุปบอกได้ว่าไม่นับอะไร
+        const oneOffs = [...big].sort((a, b) => b.sat - a.sat).slice(0, 2).map((x) => ({ desc: String(x.desc || "").trim() || "ไม่ระบุ", sat: x.sat }));
         const rateSat = Math.round((totalSat - oneOffSat) / elapsed);
         const sat = Math.round(totalSat + ((totalSat - oneOffSat) / elapsed) * (dim - elapsed));
         const st = bm && bm.status && bm.status.set ? bm.status : null;
@@ -653,7 +656,8 @@ export function buildInsightModel({ name, month, today = "", transactions = [], 
             perDaySat: st && bm.perDaySat > 0 ? bm.perDaySat : 0,
             daysLeft: dim - elapsed,
             rateSat,
-            oneOffSat
+            oneOffSat,
+            oneOffs
         };
     }
 

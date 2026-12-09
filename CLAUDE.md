@@ -40,7 +40,7 @@ cd web && npm run build && cd ..  # แก้ web/ แล้วต้อง buil
 - iPhone: DeptAuto 2.3.0 (แจ้งเตือนบัตร `lib/card-alert.mjs` ก่อนอ่านสลิป, บันทึกเป็น `unconfirmed`, แตะแจ้งเตือน = `scriptable:///run/DeptAuto?edit=<id>`), Widget 4.0.0, จำชื่อร้านที่แก้ `lib/learned-names.mjs`
 - เว็บล็อกอิน: LINE -> บัตรผ่าน Firebase จากเซิร์ฟเวอร์ (`lib/member-login.mjs`) ทุกคำสั่ง Firestore รอ `fbGate` · คนใหม่ผู้ดูแลต้องเพิ่มก่อน · **แก้ปุ่มที่เขียน Firestore ต้องแก้ `firestore.rules` + เทสต์ emulator `tests/rules/` (ต้องมี Java) และเจ้าของต้อง Publish กฎเอง** (`FIRESTORE_RULES_ROLLOUT.md`)
 - เครื่องที่ต่อ Firestore ไม่ได้: `data.js` สลับ long polling เอง + รายชื่อสำรองจาก action `member-list`
-- สรุปเชิงลึก (9 ธ.ค.): การ์ด "ใช้ไปเดือนนี้" หน้าแรก -> `InsightSheet` (`web/src/insight.jsx`, ตรรกะ `buildInsightModel` model.js) · รหัส iPhone/iPad ใช้พร้อมกันได้ 3 เครื่อง (`DEVICE_TOKENS_KEEP` api/device-token.js)
+- สรุปเชิงลึก (9 ธ.ค.): แถว "ดูสรุปเชิงลึก" ท้ายการ์ด "ใช้ไปกับอะไร" หน้าแรก (แบบ B ไม่ซ้ำหน้าแรก) -> `InsightSheet` (`web/src/insight.jsx`, ตรรกะ `buildInsightModel` model.js) · รหัส iPhone/iPad ใช้พร้อมกันได้ 3 เครื่อง (`DEVICE_TOKENS_KEEP` api/device-token.js)
 
 ## 7. รอเจ้าของทดสอบ
 - iPhone: DeptInstaller 2.3.0 กล่องแก้ไข (แตะแจ้งเตือน), หารกับเพื่อนเปิดเว็บ, ร้านเดิมได้ชื่อที่แก้, Widget 4.0.0, อีเมลอัตโนมัติ

@@ -1,15 +1,15 @@
-// สรุปเชิงลึก (เปิดจากการ์ด "ใช้ไปเดือนนี้" บนหน้าแรก): กราฟเส้นยอดสะสม, เทียบเดือนก่อน, คาดการณ์สิ้นเดือนเทียบงบ, หมวด, ร้านที่จ่ายบ่อย, ข้อสังเกต
+// สรุปเชิงลึก (เปิดจากแถว "ดูสรุปเชิงลึก" ท้ายการ์ด "ใช้ไปกับอะไร" หน้าแรก): เฉพาะข้อมูลที่หน้าแรกไม่มี
+// กราฟเส้นยอดสะสมเทียบเดือนก่อน, คาดการณ์สิ้นเดือนเทียบงบ, หมวดที่เปลี่ยนไป, ร้านที่จ่ายบ่อย, ข้อสังเกต
 // ตัวเลขทั้งหมดมาจาก buildInsightModel (model.js) คำนวณจากข้อมูลที่โหลดไว้แล้ว ไม่อ่านฐานข้อมูลเพิ่ม
 import { Sheet, MonthPicker } from "./ui.jsx";
 import { Icon, ItemIcon, iconFor } from "./icons.jsx";
 import { baht, monthShort, monthLabel } from "./model.js";
 
 const CAT_ICON = { food: "food", bills: "bolt", goods: "bag", travel: "car", fun: "film", other: "dots" };
-const CAT_TONE = ["c1", "c2", "c3", "c4", "c5", "c6"];
 const b2 = (sat) => baht(sat / 100, { decimals: 2 });
 const b0 = (sat) => baht(Math.round(sat / 100));
 
-/** จุดของกราฟยอดสะสม (ใช้ทั้งหน้าสรุปและการ์ดหน้าแรก) arr = ยอดสะสมรายวัน, n = จำนวนวันของเดือนนั้น */
+/** จุดของกราฟยอดสะสม (หน้าสรุป) arr = ยอดสะสมรายวัน, n = จำนวนวันของเดือนนั้น */
 export function cumPoints(arr, n, w, h, pad, maxY) {
     const x = (i) => pad + (n > 1 ? (i / (n - 1)) * (w - pad * 2) : 0);
     const y = (v) => h - pad - (maxY > 0 ? (v / maxY) * (h - pad * 2) : 0);
@@ -65,29 +65,10 @@ function CumChart({ ins, prevLabel }) {
     );
 }
 
-/** วงกลมสัดส่วนหมวด */
-function Donut({ cats }) {
-    const r = 46;
-    const C = 2 * Math.PI * r;
-    let acc = 0;
-    return (
-        <svg class="ins-donut" viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r={r} class="bg" />
-            {cats.map((c, i) => {
-                const len = (c.percent / 100) * C;
-                const el = <circle key={c.key} cx="60" cy="60" r={r} class={CAT_TONE[i] || "c6"} stroke-dasharray={`${Math.max(0, len - 2)} ${C}`} stroke-dashoffset={-acc} />;
-                acc += len;
-                return el;
-            })}
-        </svg>
-    );
-}
-
 export function InsightSheet({ ins, month, onMonth, since, nowMonth, onClose }) {
     const c = ins && ins.compare;
     const f = ins && ins.forecast;
     const empty = !ins || ins.count === 0;
-    const cats = ins ? ins.cats.slice(0, 6) : [];
     const shopMax = ins && ins.shops.length ? Math.max(...ins.shops.map((s) => s.sat)) : 1;
     // แถบคาดการณ์: ใช้ไปแล้ว (ทึบ) + ส่วนที่คาดว่าจะใช้ต่อ (ลาย) เทียบงบ (เส้นตั้ง)
     const scale = f && f.budgetSat > 0 ? Math.max(f.budgetSat, f.sat) : 1;
@@ -102,17 +83,20 @@ export function InsightSheet({ ins, month, onMonth, since, nowMonth, onClose }) 
             ) : (
                 <>
                     <section class="card hero ins-hero" aria-label="ยอดใช้ไป">
-                        <p class="lbl">{ins.isNow ? `ใช้ไปแล้ว 1 ถึง ${ins.elapsed} ${monthShort(month)}` : `ใช้ไปทั้ง ${monthLabel(month)}`} · ส่วนของฉัน</p>
-                        <p class="big num">{b2(ins.totalSat)}</p>
-                        {c && <span class="chip"><Icon name={c.pct > 0 ? "up" : "down"} size={14} />{c.pct === 0 ? "เท่ากับ" : c.pct > 0 ? `มากกว่า${c.label} ${c.pct}%` : `น้อยกว่า${c.label} ${-c.pct}%`}{c.pct === 0 ? c.label : ""}</span>}
+                        <p class="lbl">{ins.isNow ? `ถึงวันที่ ${ins.elapsed} ${monthShort(month)}` : `ทั้ง ${monthLabel(month)}`} · ส่วนของฉัน</p>
+                        {c && c.pct !== 0 ? (
+                            <>
+                                <p class="ins-head"><Icon name={c.pct > 0 ? "up" : "down"} size={22} />{ins.isNow ? (c.pct > 0 ? "ใช้เร็วกว่า" : "ใช้ช้ากว่า") : (c.pct > 0 ? "ใช้มากกว่า" : "ใช้น้อยกว่า")} {monthShort(c.prevMonth)} <span class="num">{Math.abs(c.pct)}%</span></p>
+                                <p class="ins-vs">ใช้ไป <b class="num">{b2(ins.totalSat)}</b> · {monthShort(c.prevMonth)} {ins.isNow ? "ช่วงเดียวกัน" : "ทั้งเดือน"} <b class="num">{b2(c.prevSat)}</b></p>
+                            </>
+                        ) : (
+                            <>
+                                <p class="big num">{b2(ins.totalSat)}</p>
+                                {c && <span class="chip">เท่ากับ{c.label}</span>}
+                            </>
+                        )}
                         <CumChart ins={ins} prevLabel={c ? monthShort(c.prevMonth) : "เดือนก่อน"} />
                     </section>
-
-                    <div class="ins-stats">
-                        <div class="card"><span class="lbl">เฉลี่ยต่อวัน</span><b class="num">{b0(ins.avgSat)}</b></div>
-                        <div class="card"><span class="lbl">จ่ายไป</span><b class="num">{ins.count}</b><small>รายการ</small></div>
-                        <div class="card"><span class="lbl">วันที่ไม่ได้ใช้</span><b class="num rcv">{ins.zeroDays}</b><small>วัน</small></div>
-                    </div>
 
                     {f && (
                         <section class="card ins-sec" aria-label="คาดการณ์สิ้นเดือน">
@@ -126,36 +110,29 @@ export function InsightSheet({ ins, month, onMonth, since, nowMonth, onClose }) 
                                 </div>
                             )}
                             <p class="lbl">
-                                {f.budgetSat <= 0 ? `คิดจากใช้ปกติวันละ ${b0(f.rateSat)}${f.oneOffSat > 0 ? " (ไม่นับรายการก้อนใหญ่ที่จ่ายครั้งเดียว)" : ""} ตั้งงบได้ที่การ์ดบนหน้าแรก`
+                                {f.budgetSat <= 0 ? `คิดจากใช้ปกติวันละ ${b0(f.rateSat)} ตั้งงบได้ที่การ์ดบนหน้าแรก`
                                     : f.perDaySat > 0 ? <>ถ้าใช้ไม่เกิน <b class="num">{baht(f.perDaySat / 100)} ต่อวัน</b> จะอยู่ในงบ</>
                                     : "ใช้เกินงบแล้ว"}
                             </p>
+                            {f.oneOffs && f.oneOffs.length > 0 && <p class="lbl">ไม่นับ{f.oneOffs.map((x) => `${x.desc} ${b0(x.sat)}`).join(", ")} ที่จ่ายครั้งเดียว</p>}
                         </section>
                     )}
 
-                    <section class="card ins-sec" aria-label="ใช้ไปกับอะไร">
-                        <h3>ใช้ไปกับอะไร</h3>
-                        <div class="ins-cats">
-                            <Donut cats={cats} />
-                            <ul class="plain ins-legend">
-                                {cats.map((x, i) => <li key={x.key}><i class={CAT_TONE[i] || "c6"} /><span>{x.label}</span><b class="num">{x.percent}%</b></li>)}
+                    {ins.catDeltas.length > 0 && (
+                        <section class="card ins-sec" aria-label="หมวดที่เปลี่ยนไป">
+                            <h3>อะไรเปลี่ยนไปจาก {monthShort(c.prevMonth)}</h3>
+                            <p class="lbl ins-sub">เทียบ{c.label}</p>
+                            <ul class="plain ins-list">
+                                {ins.catDeltas.map((x) => (
+                                    <li key={x.key}>
+                                        <span class="ico"><Icon name={CAT_ICON[x.key] || "dots"} /></span>
+                                        <span class="grow"><b>{x.label}</b><small class="num">{b2(x.sat)}</small></span>
+                                        <span class={`ins-tag num ${x.diffSat > 0 ? "up" : "dn"}`}>{baht(Math.round(x.diffSat / 100), { sign: true })}</span>
+                                    </li>
+                                ))}
                             </ul>
-                        </div>
-                        {ins.catDeltas.length > 0 && (
-                            <>
-                                <p class="lbl ins-sub">เทียบ{c.label}</p>
-                                <ul class="plain ins-list">
-                                    {ins.catDeltas.map((x) => (
-                                        <li key={x.key}>
-                                            <span class="ico"><Icon name={CAT_ICON[x.key] || "dots"} /></span>
-                                            <span class="grow"><b>{x.label}</b><small class="num">{b2(x.sat)}</small></span>
-                                            <span class={`ins-tag num ${x.diffSat > 0 ? "up" : "dn"}`}>{baht(Math.round(x.diffSat / 100), { sign: true })}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </>
-                        )}
-                    </section>
+                        </section>
+                    )}
 
                     {ins.shops.length > 0 && (
                         <section class="card ins-sec" aria-label="ร้านที่จ่ายบ่อย">

@@ -103,36 +103,20 @@ export function OweCards({ m, profiles = [], month = "", nowMonth = "" }) {
     );
 }
 
-/** การ์ดทางเข้าสรุปเชิงลึก: ยอดใช้ไป + เทียบเดือนก่อน + คาดว่าเกินงบไหม + แท่งรายวันเล็กๆ แตะแล้วเปิดหน้าสรุป */
-export function InsightCard({ ins, onOpen, month, nowMonth }) {
+/** แถวท้ายการ์ด "ใช้ไปกับอะไร": ทางเข้าหน้าสรุปเชิงลึก + สรุปบรรทัดเดียว (เทียบเดือนก่อน, คาดว่าเกินงบไหม) */
+function InsightRow({ ins, onOpen }) {
     if (!ins || ins.count === 0) return null;
-    // เส้นยอดสะสมเล็กๆ (เดือนนี้เข้ม เดือนก่อนจาง) ยอดก้อนใหญ่วันเดียวไม่ทำให้ดูแปลกเหมือนแท่ง
-    const W = 104, H = 40, P = 4;
-    const prevEnd = ins.prevCum ? ins.prevCum[ins.prevCum.length - 1] : 0;
-    const maxY = Math.max(ins.totalSat, prevEnd, 1) * 1.08;
-    const toPath = (arr, n) => arr.map((v, i) => `${i ? "L" : "M"}${(P + (n > 1 ? (i / (n - 1)) * (W - P * 2) : 0)).toFixed(1)} ${(H - P - (v / maxY) * (H - P * 2)).toFixed(1)}`).join(" ");
-    const lastX = P + (ins.dim > 1 ? ((ins.cum.length - 1) / (ins.dim - 1)) * (W - P * 2) : 0);
-    const lastY = H - P - (ins.totalSat / maxY) * (H - P * 2);
     const c = ins.compare;
     const f = ins.forecast;
+    const bits = [];
+    if (c && c.pct !== 0) bits.push(`${c.pct > 0 ? "มากกว่า" : "น้อยกว่า"} ${monthShort(c.prevMonth)} ${Math.abs(c.pct)}%`);
+    if (f && f.budgetSat > 0) bits.push(f.over ? "คาดว่าเกินงบ" : "คาดว่าอยู่ในงบ");
+    const sub = bits.length ? bits.join(" · ") : "กราฟยอดสะสม เทียบเดือนก่อน ร้านที่จ่ายบ่อย";
     return (
-        <button type="button" class="card ins-card" onClick={onOpen} aria-label="เปิดสรุปเชิงลึก">
-            <span class="ins-l">
-                <span class="lbl">{month === nowMonth ? "ใช้ไปเดือนนี้" : `ใช้ไป ${monthLabel(month)}`}</span>
-                <span class="mid num">{baht(ins.totalSat / 100, { decimals: 2 })}</span>
-                <span class="ins-tags">
-                    {c && c.pct !== 0 && <span class={`ins-tag ${c.pct > 0 ? "up" : "dn"}`}>{c.pct > 0 ? "มากกว่า" : "น้อยกว่า"} {monthShort(c.prevMonth)} {Math.abs(c.pct)}%</span>}
-                    {f && f.budgetSat > 0 && <span class={`ins-tag ${f.over ? "up" : "dn"}`}>{f.over ? "คาดว่าเกินงบ" : "คาดว่าอยู่ในงบ"}</span>}
-                </span>
-            </span>
-            <span class="ins-r">
-                <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
-                    {ins.prevCum && <path class="prev" d={toPath(ins.prevCum, ins.prevCum.length)} />}
-                    {ins.cum.length > 1 && <path class="cur" d={toPath(ins.cum, ins.dim)} />}
-                    <circle class="now" cx={lastX} cy={lastY} r="4" />
-                </svg>
-                <span class="ins-go">ดูสรุป<Icon name="right" size={14} /></span>
-            </span>
+        <button type="button" class="ins-row-go" onClick={onOpen} aria-label={`ดูสรุปเชิงลึก ${sub}`}>
+            <span class="ico"><Icon name="chart" size={18} /></span>
+            <span class="grow"><b>ดูสรุปเชิงลึก</b><small class={f && f.budgetSat > 0 && f.over ? "warn" : ""}>{sub}</small></span>
+            <Icon name="right" size={16} />
         </button>
     );
 }
@@ -199,7 +183,7 @@ function BudgetCat({ c, label }) {
     );
 }
 
-function Categories({ cats, bm = null, onBudget = null }) {
+function Categories({ cats, bm = null, onBudget = null, insight = null, onInsight = null }) {
     const budCats = bm && bm.status.set ? bm.status.cats : [];
     const budKeys = new Set(budCats.map((c) => c.key));
     const rest = cats.filter((c) => !budKeys.has(c.key));
@@ -226,6 +210,7 @@ function Categories({ cats, bm = null, onBudget = null }) {
                     </li>
                 ))}
             </ul>
+            {onInsight && <InsightRow ins={insight} onOpen={onInsight} />}
         </section>
     );
 }
@@ -405,9 +390,8 @@ export function HomePage({ model, series, month, onMonth, onAddIncome, profiles 
             <div class="col">
                 <Hero m={model} onAddIncome={onAddIncome} today={today} bm={bm} onBudget={onBudget} />
                 <OweCards m={model} profiles={profiles} month={month} nowMonth={now} />
-                <InsightCard ins={insight} onOpen={onInsight} month={month} nowMonth={now} />
                 {month === now && <NextBills sched={bills} me={me} onOpen={onBills} onCard={onCard} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} />}
-                <Categories cats={model.categories} bm={bm} onBudget={onBudget} />
+                <Categories cats={model.categories} bm={bm} onBudget={onBudget} insight={insight} onInsight={onInsight} />
             </div>
             <div class="col">
                 <SpendCalendar model={model} month={month} onMonth={onMonth} since={since || shiftMonth(now, -11)} nowMonth={now} series={series} onNeedYear={onNeedYear} />

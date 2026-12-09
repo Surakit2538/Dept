@@ -91,6 +91,7 @@ test("คาดการณ์ไม่นับรายการก้อน�
     ];
     const i = buildInsightModel({ name: "GAME", month: "2026-12", today: "2026-12-10", transactions: [], walletItems: w });
     assert.equal(i.forecast.oneOffSat, 800000);
+    assert.deepEqual(i.forecast.oneOffs, [{ desc: "ค่าห้อง", sat: 800000 }]);
     assert.equal(i.forecast.rateSat, 3600); // (100+120+80+60)/10 วัน
     assert.equal(i.forecast.sat, 836000 + 3600 * 21);
     assert.equal(i.cum.length, 10);
