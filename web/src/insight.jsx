@@ -1,4 +1,4 @@
-// สรุปเชิงลึก (เปิดจากการ์ด "ใช้ไปเดือนนี้" บนหน้าแรก): กราฟรายวัน, เทียบเดือนก่อน, คาดการณ์สิ้นเดือนเทียบงบ, หมวด, ร้านที่จ่ายบ่อย, ข้อสังเกต
+// สรุปเชิงลึก (เปิดจากการ์ด "ใช้ไปเดือนนี้" บนหน้าแรก): กราฟเส้นยอดสะสม, เทียบเดือนก่อน, คาดการณ์สิ้นเดือนเทียบงบ, หมวด, ร้านที่จ่ายบ่อย, ข้อสังเกต
 // ตัวเลขทั้งหมดมาจาก buildInsightModel (model.js) คำนวณจากข้อมูลที่โหลดไว้แล้ว ไม่อ่านฐานข้อมูลเพิ่ม
 import { Sheet, MonthPicker } from "./ui.jsx";
 import { Icon, ItemIcon, iconFor } from "./icons.jsx";
@@ -9,21 +9,59 @@ const CAT_TONE = ["c1", "c2", "c3", "c4", "c5", "c6"];
 const b2 = (sat) => baht(sat / 100, { decimals: 2 });
 const b0 = (sat) => baht(Math.round(sat / 100));
 
-/** แท่งรายวันทั้งเดือน: วันที่ผ่านมา = แท่งขาว, วันนี้ = ทานตะวัน, วันที่ยังไม่ถึง = กรอบเส้นประสูงเท่าค่าเฉลี่ย, เส้นประแนวนอน = ค่าเฉลี่ยต่อวัน */
-function DayBars({ ins }) {
-    const W = ins.dim * 10.5;
-    const H = 92;
-    const top = Math.max(ins.maxDaySat, ins.avgSat, 1);
-    const hOf = (sat) => Math.max(3, Math.round((sat / top) * H));
-    const avgY = 94 - hOf(ins.avgSat);
+/** จุดของกราฟยอดสะสม (ใช้ทั้งหน้าสรุปและการ์ดหน้าแรก) arr = ยอดสะสมรายวัน, n = จำนวนวันของเดือนนั้น */
+export function cumPoints(arr, n, w, h, pad, maxY) {
+    const x = (i) => pad + (n > 1 ? (i / (n - 1)) * (w - pad * 2) : 0);
+    const y = (v) => h - pad - (maxY > 0 ? (v / maxY) * (h - pad * 2) : 0);
+    return { pts: arr.map((v, i) => [x(i), y(v)]), x, y };
+}
+const line = (pts) => pts.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join(" ");
+
+/**
+ * กราฟเส้นยอดสะสมทั้งเดือน: เส้นขาว = เดือนนี้ (พื้นไล่สีใต้เส้น), เส้นจาง = เดือนก่อน, เส้นประ = คาดการณ์ถึงสิ้นเดือน, เส้นประทานตะวัน = งบ
+ * ยอดก้อนใหญ่วันเดียวไม่ทำให้กราฟดูแปลกเหมือนกราฟแท่ง
+ */
+function CumChart({ ins, prevLabel }) {
+    const W = 320, H = 150, P = 8;
+    const f = ins.forecast;
+    const budget = f && f.budgetSat > 0 ? f.budgetSat : 0;
+    const last = ins.cum.length ? ins.cum[ins.cum.length - 1] : 0;
+    const prevEnd = ins.prevCum ? ins.prevCum[ins.prevCum.length - 1] : 0;
+    const maxY = Math.max(last, f ? f.sat : 0, prevEnd, budget, 1) * 1.12;
+    const cur = cumPoints(ins.cum, ins.dim, W, H, P, maxY);
+    const prev = ins.prevCum ? cumPoints(ins.prevCum, ins.prevCum.length, W, H, P, maxY) : null;
+    const end = cur.pts[cur.pts.length - 1];
+    const base = H - P;
+    const area = cur.pts.length > 1 ? `${line(cur.pts)} L${end[0].toFixed(1)} ${base} L${cur.pts[0][0].toFixed(1)} ${base} Z` : "";
+    const fx = f ? [cur.x(ins.dim - 1), cur.y(f.sat)] : null;
+    const by = budget ? cur.y(budget) : 0;
     return (
-        <svg class="ins-chart" viewBox={`0 0 ${W} 96`} preserveAspectRatio="none" role="img" aria-label={`ยอดใช้รายวัน เฉลี่ยวันละ ${b0(ins.avgSat)}${ins.isNow ? " แท่งเส้นประคือวันที่ยังไม่ถึง" : ""}`}>
-            {ins.daily.map((d, i) => {
-                const h = d.future ? hOf(ins.avgSat) : hOf(d.sat);
-                return <rect key={d.day} x={i * 10.5} y={94 - h} width="7" height={h} rx="3.5" class={d.future ? "fu" : d.today ? "td" : ""} />;
-            })}
-            {ins.avgSat > 0 && <line x1="0" x2={W} y1={avgY} y2={avgY} class="avg" />}
-        </svg>
+        <figure class="ins-fig">
+            <svg class="ins-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`ยอดสะสม ${b0(last)}${f ? ` คาดว่าสิ้นเดือน ${b0(f.sat)}` : ""}${prevEnd ? ` เดือนก่อนทั้งเดือน ${b0(prevEnd)}` : ""}${budget ? ` งบ ${b0(budget)}` : ""}`}>
+                <defs>
+                    <linearGradient id="insFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="#ffffff" stop-opacity=".34" />
+                        <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+                    </linearGradient>
+                </defs>
+                {[0.25, 0.5, 0.75].map((g) => <line key={g} class="grid" x1={P} x2={W - P} y1={P + (H - P * 2) * g} y2={P + (H - P * 2) * g} />)}
+                {budget > 0 && <line class="bud" x1={P} x2={W - P} y1={by} y2={by} />}
+                {budget > 0 && <text class="bud-t" x={W - P} y={by - 5} text-anchor="end">งบ {b0(budget)}</text>}
+                {prev && <path class="prev" d={line(prev.pts)} />}
+                {area && <path d={area} fill="url(#insFill)" />}
+                {fx && <path class="fc" d={`M${end[0].toFixed(1)} ${end[1].toFixed(1)} L${fx[0].toFixed(1)} ${fx[1].toFixed(1)}`} />}
+                {cur.pts.length > 1 && <path class="cur" d={line(cur.pts)} />}
+                {fx && <circle class="fc-dot" cx={fx[0]} cy={fx[1]} r="3.5" />}
+                {end && <circle class="now" cx={end[0]} cy={end[1]} r="5" />}
+            </svg>
+            <div class="ins-axis"><span>1 {monthShort(ins.month)}</span><span>{ins.dim} {monthShort(ins.month)}</span></div>
+            <figcaption class="ins-legend-h">
+                <span><i class="k-cur" />{ins.isNow ? "เดือนนี้" : monthShort(ins.month)}</span>
+                {prev && <span><i class="k-prev" />{prevLabel}</span>}
+                {f && <span><i class="k-fc" />คาดการณ์</span>}
+                {budget > 0 && <span><i class="k-bud" />งบ</span>}
+            </figcaption>
+        </figure>
     );
 }
 
@@ -67,8 +105,7 @@ export function InsightSheet({ ins, month, onMonth, since, nowMonth, onClose }) 
                         <p class="lbl">{ins.isNow ? `ใช้ไปแล้ว 1 ถึง ${ins.elapsed} ${monthShort(month)}` : `ใช้ไปทั้ง ${monthLabel(month)}`} · ส่วนของฉัน</p>
                         <p class="big num">{b2(ins.totalSat)}</p>
                         {c && <span class="chip"><Icon name={c.pct > 0 ? "up" : "down"} size={14} />{c.pct === 0 ? "เท่ากับ" : c.pct > 0 ? `มากกว่า${c.label} ${c.pct}%` : `น้อยกว่า${c.label} ${-c.pct}%`}{c.pct === 0 ? c.label : ""}</span>}
-                        <DayBars ins={ins} />
-                        <div class="ins-axis"><span>1 {monthShort(month)}</span>{ins.isNow && <span>วันนี้</span>}<span>{ins.dim} {monthShort(month)}</span></div>
+                        <CumChart ins={ins} prevLabel={c ? monthShort(c.prevMonth) : "เดือนก่อน"} />
                     </section>
 
                     <div class="ins-stats">
@@ -89,7 +126,7 @@ export function InsightSheet({ ins, month, onMonth, since, nowMonth, onClose }) 
                                 </div>
                             )}
                             <p class="lbl">
-                                {f.budgetSat <= 0 ? `คิดจากค่าเฉลี่ยวันละ ${b0(ins.avgSat)} ตั้งงบได้ที่การ์ดบนหน้าแรก`
+                                {f.budgetSat <= 0 ? `คิดจากใช้ปกติวันละ ${b0(f.rateSat)}${f.oneOffSat > 0 ? " (ไม่นับรายการก้อนใหญ่ที่จ่ายครั้งเดียว)" : ""} ตั้งงบได้ที่การ์ดบนหน้าแรก`
                                     : f.perDaySat > 0 ? <>ถ้าใช้ไม่เกิน <b class="num">{baht(f.perDaySat / 100)} ต่อวัน</b> จะอยู่ในงบ</>
                                     : "ใช้เกินงบแล้ว"}
                             </p>

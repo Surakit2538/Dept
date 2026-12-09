@@ -621,17 +621,39 @@ export function buildInsightModel({ name, month, today = "", transactions = [], 
     }
     const shops = [...shopMap.values()].filter((s) => s.count >= 2).sort((a, b) => b.count - a.count || b.sat - a.sat).slice(0, 3);
 
-    // คาดการณ์สิ้นเดือน (เดือนนี้ ผ่านมาอย่างน้อย 3 วัน)
+    // ยอดสะสมรายวัน (กราฟเส้น) เดือนนี้ถึงวันนี้ + เดือนก่อนทั้งเดือน (เทียบตามสัดส่วนของเดือน)
+    const cum = [];
+    let run = 0;
+    for (const d of daily) { if (d.future) break; run += d.sat; cum.push(run); }
+    let prevCum = null;
+    if (prevReady) {
+        const pd = {};
+        for (const x of mySpendItems(me, prevMonth, transactions, walletItems)) pd[x.day] = (pd[x.day] || 0) + x.sat;
+        const pdim = daysInMonth(prevMonth);
+        let r = 0;
+        prevCum = [];
+        for (let d = 1; d <= pdim; d++) { r += pd[d] || 0; prevCum.push(r); }
+        if (r === 0) prevCum = null;
+    }
+
+    // คาดการณ์สิ้นเดือน (เดือนนี้ ผ่านมาอย่างน้อย 3 วัน): ยอดที่ใช้แล้ว + อัตราต่อวันปกติ x วันที่เหลือ
+    // อัตราต่อวันไม่นับรายการก้อนใหญ่ที่จ่ายครั้งเดียว (เช่น ค่าห้อง) = เกิน 5 เท่าของรายการกลาง และเกิน 500 บาท ไม่งั้นคาดการณ์สูงเกินจริง
     let forecast = null;
     if (isNow && elapsed >= 3 && totalSat > 0) {
-        const sat = Math.round((totalSat / elapsed) * dim);
+        const sorted = items.map((x) => x.sat).sort((a, b) => a - b);
+        const median = sorted[Math.floor(sorted.length / 2)] || 0;
+        const oneOffSat = sumSat(items.filter((x) => x.sat > 50000 && x.sat > median * 5));
+        const rateSat = Math.round((totalSat - oneOffSat) / elapsed);
+        const sat = Math.round(totalSat + ((totalSat - oneOffSat) / elapsed) * (dim - elapsed));
         const st = bm && bm.status && bm.status.set ? bm.status : null;
         forecast = {
             sat,
             budgetSat: st ? st.budgetSat : 0,
             over: st ? sat > st.budgetSat : false,
             perDaySat: st && bm.perDaySat > 0 ? bm.perDaySat : 0,
-            daysLeft: dim - elapsed
+            daysLeft: dim - elapsed,
+            rateSat,
+            oneOffSat
         };
     }
 
@@ -661,5 +683,5 @@ export function buildInsightModel({ name, month, today = "", transactions = [], 
         notes.push(`รายการใหญ่สุด ${biggest.desc || "ไม่ระบุ"} ${baht(biggest.sat / 100)} คิดเป็น ${Math.round((biggest.sat / totalSat) * 100)}% ของยอดทั้งเดือน`);
     }
 
-    return { month, isNow, dim, elapsed, totalSat, count: items.length, avgSat, zeroDays, daily, maxDaySat, compare, cats, catDeltas, shops, forecast, notes };
+    return { month, isNow, dim, elapsed, totalSat, count: items.length, avgSat, zeroDays, daily, maxDaySat, cum, prevCum, compare, cats, catDeltas, shops, forecast, notes };
 }

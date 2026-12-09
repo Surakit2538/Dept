@@ -106,8 +106,13 @@ export function OweCards({ m, profiles = [], month = "", nowMonth = "" }) {
 /** การ์ดทางเข้าสรุปเชิงลึก: ยอดใช้ไป + เทียบเดือนก่อน + คาดว่าเกินงบไหม + แท่งรายวันเล็กๆ แตะแล้วเปิดหน้าสรุป */
 export function InsightCard({ ins, onOpen, month, nowMonth }) {
     if (!ins || ins.count === 0) return null;
-    const days = ins.daily.filter((d) => !d.future).slice(-10);
-    const max = Math.max(1, ...days.map((d) => d.sat));
+    // เส้นยอดสะสมเล็กๆ (เดือนนี้เข้ม เดือนก่อนจาง) ยอดก้อนใหญ่วันเดียวไม่ทำให้ดูแปลกเหมือนแท่ง
+    const W = 104, H = 40, P = 4;
+    const prevEnd = ins.prevCum ? ins.prevCum[ins.prevCum.length - 1] : 0;
+    const maxY = Math.max(ins.totalSat, prevEnd, 1) * 1.08;
+    const toPath = (arr, n) => arr.map((v, i) => `${i ? "L" : "M"}${(P + (n > 1 ? (i / (n - 1)) * (W - P * 2) : 0)).toFixed(1)} ${(H - P - (v / maxY) * (H - P * 2)).toFixed(1)}`).join(" ");
+    const lastX = P + (ins.dim > 1 ? ((ins.cum.length - 1) / (ins.dim - 1)) * (W - P * 2) : 0);
+    const lastY = H - P - (ins.totalSat / maxY) * (H - P * 2);
     const c = ins.compare;
     const f = ins.forecast;
     return (
@@ -121,8 +126,10 @@ export function InsightCard({ ins, onOpen, month, nowMonth }) {
                 </span>
             </span>
             <span class="ins-r">
-                <svg viewBox="0 0 104 40" width="104" height="40" aria-hidden="true">
-                    {days.map((d, i) => { const h = Math.max(3, Math.round((d.sat / max) * 38)); return <rect key={d.day} x={i * 10.5} y={40 - h} width="7" height={h} rx="3.5" class={d.today ? "td" : ""} />; })}
+                <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
+                    {ins.prevCum && <path class="prev" d={toPath(ins.prevCum, ins.prevCum.length)} />}
+                    {ins.cum.length > 1 && <path class="cur" d={toPath(ins.cum, ins.dim)} />}
+                    <circle class="now" cx={lastX} cy={lastY} r="4" />
                 </svg>
                 <span class="ins-go">ดูสรุป<Icon name="right" size={14} /></span>
             </span>
