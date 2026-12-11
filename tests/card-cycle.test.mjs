@@ -246,6 +246,14 @@ test("การ์ด LINE เตือนบัตร: สีจาก tokens �
     assert.match(json, /liff\.line\.me\/[^"]+#card=k1/);
     assert.ok(msg.altText.length <= 400);
     assert.match(JSON.stringify(buildCardDueCard({ cardId: "k1", key: "2026-11", label: "KTC", dueDate: "2026-11-25", daysLeft: 0, amountSat: 0, start: "2026-10-16", end: "2026-11-15", count: 0 })), /"text":"วันนี้"/);
+    // รอบที่ไม่มีรายการในแอป: ไม่โชว์ ฿0 บอกให้ดูใบแจ้งยอดแทน
+    const empty = buildCardDueCard({ cardId: "k1", key: "2026-11", label: "Krungsri •• 9100", dueDate: "2026-12-14", daysLeft: 3, amountSat: 0, start: "2026-10-26", end: "2026-11-25", count: 0 });
+    const ej = JSON.stringify(empty);
+    assert.doesNotMatch(ej, /฿0/);
+    assert.doesNotMatch(ej, /0 รายการ/);
+    assert.match(ej, /ยังไม่มีรายการในแอป/);
+    assert.match(ej, /ใบแจ้งยอดของธนาคาร/);
+    assert.equal(empty.altText, "อีก 3 วัน ครบกำหนดจ่ายบัตร Krungsri •• 9100 (ดูยอดที่ใบแจ้งยอด)");
     assert.deepEqual(parsePostback("cc:paid:k1:2026-11"), { action: "cc-paid", id: "k1", key: "2026-11" });
     assert.equal(parsePostback("cc:paid:k1:bad").action, "unknown");
 });
