@@ -21,7 +21,11 @@ async function runAuto({ text = "", query = null, store = new Map(), respond = (
         addAction(t) { this.actions.push(t); }
         addDestructiveAction(t) { this.actions.push(t); }
         addCancelAction(t) { this.cancel = t; }
-        async presentAlert() { alerts.push(this); this.answer = queue.shift() || { i: -1 }; return this.answer.i; }
+        async presentAlert() {
+            const next = queue.shift() || { i: -1 };
+            if (next.siri) throw new Error("Alerts are not supported in Siri.");
+            alerts.push(this); this.answer = next; return this.answer.i;
+        }
         async presentSheet() { return this.presentAlert(); }
         textFieldValue(k) { return this.answer && this.answer.text !== undefined ? this.answer.text : this.fields[k]; }
     }
@@ -176,6 +180,30 @@ test("DeptAuto: รันเบื้องหลัง (ปุ่มบนแ�
     assert.equal(notes.length, 1);
     assert.match(notes[0].title, /แตะเพื่อแก้ไขรายการ/);
     assert.equal(notes[0].openURL, "scriptable:///run/DeptAuto?edit=w9");
+});
+
+test("DeptAuto: runsWithSiri ไม่เปิดกล่องข้อความ", async () => {
+    const { notes, alerts } = await runAuto({ query: { edit: "w9" }, prefix: "const config = { runsInApp: true, runsWithSiri: true };\n" });
+    assert.equal(alerts.length, 0);
+    assert.equal(notes[0].openURL, "scriptable:///run/DeptAuto?edit=w9");
+});
+
+test("DeptAuto: กล่องข้อความถัดไปเปิดไม่ได้ (Siri) ไม่ขึ้น error เด้งแจ้งเตือนให้แตะแก้ไขแทน และยังไม่ลบ (12 ธ.ค. 2569)", async () => {
+    const item = { id: "w9", type: "expense", amount: 10, desc: "ร้าน", date: "2026-12-12", unconfirmed: true };
+    const r = await runAuto({ query: { edit: "w9" }, answers: [{ i: 3 }, { siri: true }], respond: (b) => (b.action === "wallet-get" ? { item } : { status: "deleted" }) });
+    assert.equal(r.alerts.length, 1, "กล่องแรกเปิดได้");
+    assert.ok(!r.calls.some((c) => c.body.action === "wallet-delete"), "ยังไม่ได้ยืนยันลบ ห้ามลบ");
+    assert.equal(r.notes.length, 1);
+    assert.match(r.notes[0].title, /แตะเพื่อแก้ไขรายการ/);
+    assert.equal(r.notes[0].openURL, "scriptable:///run/DeptAuto?edit=w9");
+});
+
+test("DeptAuto: บันทึกสำเร็จแต่กล่องแจ้งผลเปิดไม่ได้ แจ้งผลเป็นแจ้งเตือน", async () => {
+    const item = { id: "w9", type: "expense", amount: 10, desc: "ร้าน", date: "2026-12-12", unconfirmed: true };
+    const r = await runAuto({ query: { edit: "w9" }, answers: [{ i: 0 }, { siri: true }], respond: (b) => (b.action === "wallet-get" ? { item } : { status: "saved" }) });
+    assert.ok(r.calls.some((c) => c.body.action === "wallet-update" && c.body.confirm === true));
+    assert.equal(r.notes.length, 1);
+    assert.match(r.notes[0].title, /บันทึกเป็นรายจ่ายส่วนตัวแล้ว/);
 });
 
 test("DeptAuto: เวอร์ชันสคริปต์ตรงกับที่เซิร์ฟเวอร์ประกาศ", async () => {

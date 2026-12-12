@@ -15,7 +15,7 @@
  * เซิร์ฟเวอร์บอกเวอร์ชันล่าสุดมาด้วย ถ้าเครื่องนี้เก่ากว่าจะเตือนให้รันตัวติดตั้งอีกครั้ง
  */
 
-const SCRIPT_VERSION = "2.3.0";
+const SCRIPT_VERSION = "2.3.1";
 const BASE_URL = "https://dept-game.vercel.app";
 const WEB_URL = "https://liff.line.me/2008948704-db2goT00"; // เปิดผ่าน LINE ล็อกอินเงียบ
 const SELF_URL = "scriptable:///run/" + encodeURIComponent(Script.name());
@@ -131,7 +131,20 @@ function editUrlOf(id) {
 // ถูกรันเบื้องหลัง (ปุ่มบนแจ้งเตือน, คำสั่งลัด, Siri) แสดงกล่องข้อความไม่ได้
 // (เคยขึ้น "Alerts are not supported in Siri" ตอนกด แก้ไข/ลบ จากแจ้งเตือน 25 พ.ย. 2569)
 function canShowUI() {
-    return typeof config === "undefined" || config.runsInApp !== false;
+    if (typeof config === "undefined") return true;
+    return config.runsInApp !== false && config.runsWithSiri !== true;
+}
+
+// บางจังหวะ iOS ยังรันสคริปต์แบบ Siri ทั้งที่ดูเหมือนเปิดในแอป (12 ธ.ค. 2569: "Error on line 210: Alerts are not supported in Siri"
+// หลังกดปุ่มในกล่องแก้ไข) จึงห่อทุกกล่องข้อความ: ถ้าเปิดไม่ได้ โยน NoUI แล้วผู้เรียกเปลี่ยนเป็นแจ้งเตือนแทน ไม่ขึ้น error
+class NoUI extends Error {}
+async function present(a, sheet = false) {
+    try {
+        return sheet ? await a.presentSheet() : await a.presentAlert();
+    } catch (e) {
+        if (/siri|not supported/i.test(String((e && e.message) || e))) throw new NoUI("no ui");
+        throw e;
+    }
 }
 
 /** กล่องข้อความแจ้งผลในแอป (มีปุ่มเดียว) รันเบื้องหลังใช้แจ้งเตือนแทน */
@@ -141,7 +154,12 @@ async function tell(title, message) {
     a.title = title;
     a.message = message;
     a.addAction("ตกลง");
-    await a.presentAlert();
+    try {
+        await present(a);
+    } catch (e) {
+        if (!(e instanceof NoUI)) throw e;
+        await notify(title, message || "");
+    }
 }
 
 /** เลือกหมวด คืนรหัสหมวด หรือ "" ถ้ากดยกเลิก */
@@ -150,7 +168,7 @@ async function pickCategory(current) {
     a.title = "เลือกหมวด";
     for (const [key, label] of CATS) a.addAction(key === current ? label + " (ตอนนี้)" : label);
     a.addCancelAction("ยกเลิก");
-    const i = await a.presentSheet();
+    const i = await present(a, true);
     return i >= 0 && i < CATS.length ? CATS[i][0] : "";
 }
 
@@ -159,6 +177,15 @@ async function pickCategory(current) {
  * บันทึกส่วนตัว = ส่งชื่อ/หมวดขึ้นเว็บและยืนยันเลย, หารกับเพื่อน = ส่งชื่อ/หมวดแล้วเปิดเว็บเลือกเพื่อน, ลบ = ไม่ใช่รายการจริง
  */
 async function editItem(token, id) {
+    try {
+        await editBox(token, id);
+    } catch (e) {
+        if (!(e instanceof NoUI)) throw e;
+        await notify("แตะเพื่อแก้ไขรายการ", "เปิดกล่องแก้ไขในแอป Scriptable", { openURL: editUrlOf(id) });
+    }
+}
+
+async function editBox(token, id) {
     if (!canShowUI()) {
         // กล่องแก้ไขต้องเปิดในแอป: แจ้งเตือนใหม่ที่แตะแล้วเปิดแอป Scriptable
         await notify("แตะเพื่อแก้ไขรายการ", "เปิดกล่องแก้ไขในแอป Scriptable", { openURL: editUrlOf(id) });
@@ -198,7 +225,7 @@ async function editItem(token, id) {
         a.addDestructiveAction(income ? "ไม่ใช่รายรับ (ลบ)" : "ไม่ใช่รายจ่าย (ลบ)");
         acts.push("delete");
         a.addCancelAction("ไว้ทีหลัง");
-        const i = await a.presentAlert();
+        const i = await present(a);
         desc = (a.textFieldValue(0) || "").trim() || desc;
         const act = i >= 0 ? acts[i] : "later";
         if (act === "later") return;
@@ -215,7 +242,7 @@ async function editItem(token, id) {
             c.message = desc + " " + baht(item.amount);
             c.addDestructiveAction("ลบ");
             c.addCancelAction("ไม่ลบ");
-            if ((await c.presentAlert()) !== 0) continue;
+            if ((await present(c)) !== 0) continue;
             try {
                 const r = await callApi(token, { action: "wallet-delete", id });
                 await tell(r && r.status === "deleted" ? "ลบแล้ว" : "ลบไม่สำเร็จ", (r && r.message) || "");

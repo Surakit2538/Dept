@@ -21,7 +21,7 @@
 
 ## 4. คำสั่ง
 ```bash
-npm test                          # ราก ต้องผ่านก่อน commit (ตอนนี้ 445 เคส) ไฟล์เทสต์ใหม่ต้องเพิ่มชื่อใน package.json
+npm test                          # ราก ต้องผ่านก่อน commit (ตอนนี้ 448 เคส) ไฟล์เทสต์ใหม่ต้องเพิ่มชื่อใน package.json
 cd web && npm run build && cd ..  # แก้ web/ แล้วต้อง build และ commit app/ ด้วย
 ```
 พรีวิว: `preview_start` ชื่อ `dept-web-preview` → `http://localhost:5199/app/preview.html#wallet` (ข้อมูลจำลอง) `?form=bill|expense`, `?choose=1`, `?state=loader` (ตัวโหลด), `?as=CARE` (มุมมองคนอื่น) · มือถือ `resize_window mobile` แล้วคืน desktop · เจ้าของอาจล็อกอินเว็บจริงในแท็บไว้ให้ทดสอบ (ใช้รายการทดสอบแล้วลบทิ้ง ห้ามสร้างบิลหารจริง) · Vercel project `prj_Fpp9zYAIxBLFBfBgpr8N87W932xt` team `team_PafVGKnzY7uArq1JGveKUosB`
@@ -37,7 +37,7 @@ cd web && npm run build && cd ..  # แก้ web/ แล้วต้อง buil
 
 ## 6. สถานะตอนนี้ (รายละเอียดทุกฟีเจอร์: `HANDOVER_NOTES.md` หัวข้อ 14 อ่านเฉพาะส่วนที่ต้องแก้)
 ทำแล้ว push แล้ว: ดีไซน์โคบอลต์/ทานตะวัน (สีจาก tokens เท่านั้น), ปฏิทินบิล, รอบบิลบัตรเครดิต (สวิตช์รายคน `members.cardAlerts`), รายการเป็นรอบ (`lib/recurrence.mjs`), หมวด 40 หมวด (`CATEGORY_LIST` ใน lib/categories.mjs ที่เดียว), ซ่อนข้อมูลจริง (`lib/privacy.mjs` เปิดอยู่: แต่ละคนเห็นเฉพาะบิลที่ตัวเองอยู่ใน `people`), ปิดเดือน (`lib/month-lock.mjs`), งบ+เป้า+เป้าแชร์ (`lib/budget.mjs`, `lib/shared-goals.mjs`), จ่ายจากบัญชี/บัตร (`lib/pay-from.mjs`), แก้คนหาร, หารตามรายการใบเสร็จ (Gemini เฉพาะคนที่เปิด `members.receiptScan`), การ์ดเตือนยอดค้างมีใบ "ยอดนี้มาจากอะไร" (`oweBreakdown` ledger.mjs, ลิงก์เว็บ `#list=YYYY-MM`, ไม่นับบิลจ่ายเองหารเอง), ส่งสลิป = ปุ่มใต้แชต `SLIP_CHIP` (cameraRoll) ไม่มีปุ่มในการ์ด, เว็บกัน iPhone เลื่อนซ้ายขวา (`html, body { overflow-x: clip }`)
-- iPhone: DeptAuto 2.3.0 (แจ้งเตือนบัตร `lib/card-alert.mjs` ก่อนอ่านสลิป, บันทึกเป็น `unconfirmed`, แตะแจ้งเตือน = `scriptable:///run/DeptAuto?edit=<id>`), Widget 4.0.0, จำชื่อร้านที่แก้ `lib/learned-names.mjs`
+- iPhone: DeptAuto 2.3.1 (กล่องข้อความเปิดไม่ได้ = เด้งแจ้งเตือนแทน error, แจ้งเตือนบัตร `lib/card-alert.mjs` ก่อนอ่านสลิป, บันทึกเป็น `unconfirmed`, แตะแจ้งเตือน = `scriptable:///run/DeptAuto?edit=<id>`), Widget 4.0.0, จำชื่อร้านที่แก้ `lib/learned-names.mjs`
 - เว็บล็อกอิน: LINE -> บัตรผ่าน Firebase จากเซิร์ฟเวอร์ (`lib/member-login.mjs`) ทุกคำสั่ง Firestore รอ `fbGate` · คนใหม่ผู้ดูแลต้องเพิ่มก่อน · **แก้ปุ่มที่เขียน Firestore ต้องแก้ `firestore.rules` + เทสต์ emulator `tests/rules/` (ต้องมี Java) และเจ้าของต้อง Publish กฎเอง** (`FIRESTORE_RULES_ROLLOUT.md`)
 - เครื่องที่ต่อ Firestore ไม่ได้: `data.js` สลับ long polling เอง + รายชื่อสำรองจาก action `member-list`
 - สรุปเชิงลึก (9 ธ.ค.): แถว "ดูสรุปเชิงลึก" ท้ายการ์ด "ใช้ไปกับอะไร" หน้าแรก (แบบ B ไม่ซ้ำหน้าแรก) -> `InsightSheet` (`web/src/insight.jsx`, ตรรกะ `buildInsightModel` model.js) · รหัส iPhone/iPad ใช้พร้อมกันได้ 3 เครื่อง (`DEVICE_TOKENS_KEEP` api/device-token.js)
