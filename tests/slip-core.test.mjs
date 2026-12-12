@@ -265,3 +265,15 @@ test("ผู้รับเป็นบัตรเครดิต = จ่า�
     assert.equal(isCardPaymentPayee("นาย กิตติ ก"), false);
     assert.equal(isCardPaymentPayee(""), false);
 });
+
+test("SCB พร้อมเพย์: ไอคอนโทรศัพท์หน้าชื่อผู้รับที่อ่านเป็น \"0)\" ไม่ติดมากับชื่อ (12 ธ.ค. 2569)", () => {
+    const slip = ["โอนเงินสำเร็จ", "12 ธ.ค. 2569 - 14:35", "รหัสอ้างอิง: 20261212165UtMFo6pFR5bNqg", "จาก", "นาย สมชาย ท.", "xxx-xxx651-9", "ไปยัง", "0) นาง สมใจ ใจดี", "xxx-xxx-5147", "จำนวนเงิน", "10.00"].join("\n");
+    const p = parseSlipText(slip);
+    assert.equal(p.payee, "นาง สมใจ ใจดี");
+    assert.equal(p.amount, 10);
+    for (const junk of ["O)", "(0)", "[]", "D)", "@"]) {
+        assert.equal(parseSlipText(slip.replace("0) นาง", junk + " นาง")).payee, "นาง สมใจ ใจดี", junk);
+    }
+    // ชื่อที่ขึ้นต้นด้วยตัวเลขจริงไม่ถูกตัด
+    assert.equal(parseSlipText(slip.replace("0) นาง สมใจ ใจดี", "7-Eleven สาขา 123")).payee, "7-Eleven สาขา 123");
+});
