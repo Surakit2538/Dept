@@ -502,7 +502,7 @@ test("ปฏิทินใช้จ่าย: ดูเป็นเดือน
 test("ตัวโหลดตอนเข้าเว็บ: มาร์กอัปใน index.html ตรงกับ Loader และปิดแอนิเมชันเมื่อผู้ใช้ตั้งลดการเคลื่อนไหว", () => {
     const html = fs.readFileSync(path.join(root, "web/index.html"), "utf8");
     const icons = fs.readFileSync(path.join(root, "web/src/icons.jsx"), "utf8");
-    const css = fs.readFileSync(path.join(root, "web/src/styles.css"), "utf8");
+    const css = fs.readFileSync(path.join(root, "web/src/styles.css"), "utf8").replace(/\r\n/g, "\n");
     for (const c of ["ld-wrap", "ld-l", "ld-r", "ld-cut", "ld-pill"]) {
         assert.ok(html.includes(c), "index.html ขาด " + c);
         assert.ok(icons.includes(c), "Loader ขาด " + c);
@@ -527,7 +527,7 @@ test("หน้า บันทึกแบบไหน (แตะแจ้ง�
 });
 
 test("สลับแท็บมี motion (เฉพาะเมื่อไม่ตั้งลดการเคลื่อนไหว) และกล่องโปรไฟล์ใช้สีหลัก", () => {
-    const css = fs.readFileSync(path.join(root, "web/src/styles.css"), "utf8");
+    const css = fs.readFileSync(path.join(root, "web/src/styles.css"), "utf8").replace(/\r\n/g, "\n");
     const i = css.indexOf("@media (prefers-reduced-motion: no-preference) {\n  .page-swap");
     assert.ok(i > 0, "motion สลับหน้าต้องอยู่ใต้ prefers-reduced-motion: no-preference");
     assert.ok(!/\.page-swap[^{]*\{[^}]*animation/.test(css.slice(0, i)), "ห้ามตั้งแอนิเมชันสลับหน้านอกเงื่อนไขลดการเคลื่อนไหว");
