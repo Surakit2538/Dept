@@ -371,7 +371,8 @@ export function buildBillsModel({ name, month, transactions, search = "" }) {
         .map((t) => ({
             id: t.id, desc: t.desc || "", date: t.date, icon: t.icon || "", payer: t.payer || "",
             amountSat: toSat(t.amount), myShareSat: shareOf(t, me), iPaid: normalizeName(t.payer) === me,
-            people: Object.keys(t.splits || {}), splits: t.splits || {}, groupId: t.groupId || "", receipt: t.receipt && Array.isArray(t.receipt.items) ? t.receipt : null, type: t.paymentType || "normal", ts: Number(t.timestamp) || 0
+            people: Object.keys(t.splits || {}), splits: t.splits || {}, groupId: t.groupId || "", receipt: t.receipt && Array.isArray(t.receipt.items) ? t.receipt : null, type: t.paymentType || "normal", ts: Number(t.timestamp) || 0,
+            cardId: t.cardId || "", account: t.account || ""
         }))
         .filter((b) => !q || b.desc.toUpperCase().includes(q) || normalizeName(b.payer).includes(q))
         .sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
@@ -502,7 +503,10 @@ export function buildBill(f) {
     const desc = String(f.desc || "").trim().slice(0, 100) || "ไม่ระบุ";
     const icon = f.icon || "fa-money-bill";
     const now = f.now || Date.now();
-    const base = { payer, icon };
+    // จ่ายจากบัตร/บัญชีไหน (lib/pay-from.mjs) ใส่ได้เฉพาะบิลที่คนบันทึกเป็นคนจ่าย บัตรเป็นของคนบันทึก
+    const pay = f.pay && (f.pay.cardId || f.pay.account) && (!f.me || normalizeName(f.me) === payer)
+        ? (f.pay.cardId ? { cardId: String(f.pay.cardId) } : { account: String(f.pay.account) }) : {};
+    const base = { payer, icon, ...pay };
 
     if (f.type === "installment") {
         const n = Number(f.installments);
@@ -522,7 +526,7 @@ export function buildBill(f) {
         const every = [1, 3, 6, 12].includes(Number(f.every)) ? Number(f.every) : 1;
         const doc = { ...base, date: f.date, desc, amount, splits, paymentType: "subscription", subscriptionRecurring: recurring, subscriptionStartDate: f.date, groupId, timestamp: now };
         const template = recurring ? {
-            desc, amount, payer, splits, icon, billingDay: Number(f.date.slice(8, 10)) || 1, groupId, active: true,
+            desc, amount, payer, splits, icon, ...pay, billingDay: Number(f.date.slice(8, 10)) || 1, groupId, active: true,
             createdAt: new Date(now), createdBy: payer, lastGeneratedMonth: f.date.slice(0, 7),
             every, startMonth: Number(f.date.slice(5, 7)) || 1
         } : null;

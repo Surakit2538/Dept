@@ -36,12 +36,13 @@ function RowBody({ lead, title, value, tone = "", sub, badge = null, actions = n
     );
 }
 
-function BillRow({ b, pictures = {}, canEdit, canDelete = canEdit, onDeleted, onError, onEdit, onView, selecting, picked, onToggle }) {
+function BillRow({ b, pictures = {}, cards = [], canEdit, canDelete = canEdit, onDeleted, onError, onEdit, onView, selecting, picked, onToggle }) {
     const monthly = b.type === "subscription";
     const name = b.desc || "ไม่ระบุ";
     const has = b.myShareSat > 0;
     const title = <>{name}<em class="t-note"> &middot; {has ? <>บิล <span class="num">{baht(b.amountSat / 100, { decimals: 2 })}</span></> : "ไม่มีส่วนของฉัน"}</em></>;
-    const sub = <><KindTag kind="group" /><Flow payer={b.payer} people={b.people} pictures={pictures} /></>;
+    // ป้ายจ่ายจาก: เห็นเฉพาะคนจ่าย (บัตรของเพื่อนไม่ต้องรู้)
+    const sub = <><KindTag kind="group" /><Flow payer={b.payer} people={b.people} pictures={pictures} />{b.iPaid && payKeyFor(b, cards) && <PayTag it={b} cards={cards} />}</>;
     const lead = <ItemIcon desc={b.desc} name={iconFor(b.icon)} />;
     const badge = b.type === "installment" ? <span class="tag">ผ่อน</span> : null;
     const value = baht((has ? b.myShareSat : b.amountSat) / 100, { decimals: 2 });
@@ -321,7 +322,7 @@ export function ListPage({ bills, wallet, month = "", today = "", search, onSear
                             <h3 class="day-h">{dayLabel(d)}</h3>
                             <ul class="plain">
                                 {list.map((x) => x.kind === "bill"
-                                    ? <BillRow key={x.key} b={x.b} pictures={pictures} canEdit={canEdit(x.b)} canDelete={canDelete(x.b)} onDeleted={onChanged} onError={onError} onEdit={setEditingBill} onView={setViewingBill} selecting={selecting} picked={live.includes(x.key)} onToggle={() => toggle(x.key)} />
+                                    ? <BillRow key={x.key} b={x.b} pictures={pictures} cards={cards} canEdit={canEdit(x.b)} canDelete={canDelete(x.b)} onDeleted={onChanged} onError={onError} onEdit={setEditingBill} onView={setViewingBill} selecting={selecting} picked={live.includes(x.key)} onToggle={() => toggle(x.key)} />
                                     : <WalletRow key={x.key} it={x.it} me={me} pictures={pictures} cards={cards} monthly={isMonthly(x.it)} onDeleted={onChanged} onError={onError} onEdit={setEditingWallet} selecting={selecting} picked={live.includes(x.key)} onToggle={() => toggle(x.key)} />)}
                             </ul>
                         </div>

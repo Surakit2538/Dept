@@ -179,7 +179,7 @@ function Items({ list }) {
             {list.map((x) => (
                 <li class="row" key={x.id}>
                     <ItemIcon desc={x.desc} name={iconFor(x.icon)} size={34} iconSize={16} />
-                    <div class="grow"><div class="t">{x.desc}</div><div class="s">{dayShort(x.date)}</div></div>
+                    <div class="grow"><div class="t">{x.desc}</div><div class="s">{dayShort(x.date)}{x.bill ? " · บิลหาร (ยอดเต็ม)" : ""}</div></div>
                     <b class="num">{baht(x.amount, { decimals: x.amount % 1 ? 2 : 0 })}</b>
                 </li>
             ))}

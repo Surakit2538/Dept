@@ -12,7 +12,7 @@ import { PayFromPicker, payOptions, lastPay, payFields, rememberPay } from "./pa
 
 export function AddSheet({ onClose, onSaved, save, saveBill, today, members, me, suggested = [], initial = null, prefill = null, convertWallet = null, openFrom = "", cards = [], canScan = false, readReceipt = null }) {
     const [mode, setMode] = useState(initial); // null | "bill" | "expense" | "income"
-    if (mode === "bill") return <BillForm onBack={() => setMode(null)} onClose={onClose} onSaved={onSaved} saveBill={saveBill} today={today} members={members} me={me} suggested={suggested} prefill={prefill} convertWallet={convertWallet} openFrom={openFrom} canScan={canScan} readReceipt={readReceipt} />;
+    if (mode === "bill") return <BillForm onBack={() => setMode(null)} onClose={onClose} onSaved={onSaved} saveBill={saveBill} today={today} members={members} me={me} suggested={suggested} prefill={prefill} convertWallet={convertWallet} openFrom={openFrom} canScan={canScan} readReceipt={readReceipt} cards={cards} />;
     if (mode) return <AddForm type={mode} onBack={() => setMode(null)} onClose={onClose} onSaved={onSaved} save={save} today={today} cards={cards} />;
     return (
         <Sheet title="บันทึกอะไร" onClose={onClose}>
@@ -127,7 +127,7 @@ const PANELS = [
 
 /** ฟอร์มบิลหารกับเพื่อน แบบสั้นหน้าเดียว: ยอด รายการ หารกับใคร (ชิปทางลัด) หมวด และตัวเลือกเพิ่มเติมแบบเปิดทีละหัวข้อ */
 // openFrom: วันแรกของเดือนที่ยังเปิด (เดือนที่ปิดยอดแล้วลงบิลไม่ได้ lib/month-lock.mjs) ว่าง = ผู้ดูแลหลัก เลือกได้ทุกวัน
-function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, suggested = [], prefill = null, convertWallet = null, openFrom = "", canScan = false, readReceipt = null }) {
+function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, suggested = [], prefill = null, convertWallet = null, openFrom = "", canScan = false, readReceipt = null, cards = [] }) {
     // มีชื่อตัวเองเสมอ แม้รายชื่อเพื่อนยังโหลดไม่เสร็จ
     const all = [...new Set([me, ...(members || [])])].filter(Boolean);
     const quick = suggested.filter((m) => all.includes(m));
@@ -137,6 +137,9 @@ function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, sugg
     const movedFrom = prefill && prefill.date && openFrom && prefill.date < openFrom ? prefill.date : "";
     const [date, setDate] = useState(prefill && prefill.date && prefill.date <= today && !movedFrom ? prefill.date : today);
     const [payer, setPayer] = useState(me);
+    // จ่ายจาก: เหมือนรายจ่ายส่วนตัว (เลือกอันล่าสุดไว้ให้) ใช้ได้เฉพาะตอนฉันเป็นคนจ่าย
+    const [pay, setPay] = useState(() => lastPay(payOptions(cards)));
+    const myPay = payer === me ? pay : "";
     const [people, setPeople] = useState(() => new Set()); // เริ่มต้นไม่เลือกใครให้ ผู้ใช้เลือกเอง
     const [more, setMore] = useState(false);
     const [find, setFind] = useState("");
@@ -191,9 +194,9 @@ function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, sugg
             // หารตามรายการ = บิลครั้งเดียวแบบกำหนดยอดเอง + เก็บรายการไว้ให้เพื่อนเปิดดู
             const calc = computeItemSplit({ items: rcpt.items, total: amount, payer });
             if (!calc.ok) { setErr(calc.error); return; }
-            r = buildBill({ amount, desc: desc || rcpt.store, payer, date, today, participants: calc.people, mode: "custom", custom: calc.splits, type: "normal", icon: fa, receipt: receiptForBill(rcpt) });
+            r = buildBill({ amount, desc: desc || rcpt.store, payer, date, today, participants: calc.people, mode: "custom", custom: calc.splits, type: "normal", icon: fa, receipt: receiptForBill(rcpt), me, pay: payFields(myPay) });
         } else {
-            r = buildBill({ amount, desc, payer, date, today, participants: chosen, mode, custom, type, installments, recurring, every, icon: fa });
+            r = buildBill({ amount, desc, payer, date, today, participants: chosen, mode, custom, type, installments, recurring, every, icon: fa, me, pay: payFields(myPay) });
         }
         if (!r.ok) {
             setErr(r.error);
@@ -208,6 +211,7 @@ function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, sugg
         setBusy(true);
         try {
             await saveBill(r);
+            if (myPay) rememberPay(myPay);
             // เปลี่ยนจากรายการส่วนตัวมาเป็นบิลหาร: ลบรายการส่วนตัวเดิมหลังบันทึกบิลสำเร็จแล้วเท่านั้น (กันหายทั้งคู่)
             let note = "";
             if (prefill && prefill.convertId && convertWallet) {
@@ -267,6 +271,7 @@ function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, sugg
             )}
 
             <CategoryPicker value={iconKey} onPick={(k) => { setIconKey(k); setIconTouched(true); }} labelId="b-icon-l" hint={catHint} />
+            {payer === me && <PayFromPicker value={pay} onChange={setPay} cards={cards} labelId="b-pay-l" />}
 
             <div class={`result ${resultTone}`} role="status">
                 <span>{resultText}</span>

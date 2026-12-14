@@ -188,6 +188,18 @@ test("สลิปจ่ายบิลบัตร: ถือว่าจ่า
     assert.equal(await svc.markPaidFromSlip("AOY", "บัตรเครดิต KTC"), "", "ไม่มีบัตร = ไม่ทำอะไร");
 });
 
+test("บิลหารที่ฉันจ่ายด้วยบัตร: นับยอดเต็มบิลในรอบบัตร / บิลที่คนอื่นจ่าย หรือนอกเดือนไม่นับ", async () => {
+    const { db, call } = setup();
+    await call({ action: "card-save", bank: "KTC", last4: "1234", statementDay: 15, dueDay: 25 });
+    const id = db.all(CARDS_COL)[0].cards[0].id;
+    db.seed("transactions", "t1", { payer: "game", date: "2026-11-12", amount: 1240, desc: "หมูกระทะ", splits: { GAME: 310, AOY: 930 }, cardId: id });
+    db.seed("transactions", "t2", { payer: "AOY", date: "2026-11-12", amount: 999, splits: { GAME: 999 }, cardId: id });
+    db.seed("transactions", "t3", { payer: "GAME", date: "2025-01-12", amount: 50, splits: { GAME: 50 }, cardId: id });
+    const c = (await call({ action: "card-list" })).body.cards[0];
+    assert.equal(c.due.amountSat, 120000 + 124000, "ร้าน A + บิลหารเต็มยอด");
+    assert.ok(c.due.items.some((x) => x.desc === "หมูกระทะ" && x.bill));
+});
+
 // ---------------- งานเตือนรายวัน ----------------
 test("เตือนรายวัน: ส่งหาเจ้าของครั้งเดียว ไม่ส่งซ้ำ ไม่ส่งรอบที่จ่ายแล้ว ไม่ส่งหาคนที่ผู้ดูแลไม่ได้เปิด", async () => {
     const { db, fetchFn, fetches } = setup();

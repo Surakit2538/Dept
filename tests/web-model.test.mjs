@@ -125,6 +125,17 @@ test("equalSplit: ผลรวมเท่ายอดเต็มเป๊ะ �
     assert.equal(sat(s), 10000);
     assert.deepEqual(Object.values(s), [33.34, 33.33, 33.33]);
 });
+test("buildBill: จ่ายจากบัตร/บัญชี ใส่ทุกงวดและ template เฉพาะเมื่อฉันเป็นคนจ่าย", () => {
+    const base = { amount: 100, participants: ["GAME", "CARE"], date: "2026-11-10", me: "game" };
+    const inst = buildBill({ ...base, payer: "GAME", type: "installment", installments: 2, pay: { cardId: "k1", account: "" } });
+    assert.ok(inst.docs.every((d) => d.cardId === "k1" && !("account" in d)));
+    const sub = buildBill({ ...base, payer: "GAME", type: "subscription", pay: { cardId: "", account: "cash" } });
+    assert.equal(sub.docs[0].account, "cash");
+    assert.equal(sub.template.account, "cash");
+    const friend = buildBill({ ...base, payer: "CARE", pay: { cardId: "k1", account: "" } });
+    assert.ok(!("cardId" in friend.docs[0]), "คนจ่ายเป็นเพื่อน ไม่ใส่บัตรของเรา");
+    assert.ok(!("cardId" in buildBill({ ...base, payer: "GAME", pay: { cardId: "", account: "" } }).docs[0]));
+});
 test("buildBill: หารเท่ากัน (รวมผู้จ่าย) และจ่ายแทน", () => {
     const b = buildBill({ amount: 100, desc: " กินข้าว ", payer: "game", participants: ["GAME", "CARE", "AOY"], date: "2026-11-10", today: "2026-11-14", icon: "fa-utensils", now: 5 });
     assert.equal(b.ok, true);
