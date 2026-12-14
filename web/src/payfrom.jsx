@@ -1,5 +1,6 @@
 // จ่ายจากบัญชี/บัตรไหน (เรื่อง 7 แบบ A): แถวชิปเลื่อนซ้ายขวาในฟอร์มรายจ่ายส่วนตัว + ป้ายในหน้ารายการ + กุญแจกรอง
 // ข้อมูลบัญชีและสีอยู่ lib/pay-from.mjs ที่เดียว บัตร = บัตรที่ตั้งไว้ในแท็บ ฉัน (เฉพาะคนที่ผู้ดูแลเปิดเตือนบัตรให้)
+import { useState } from "preact/hooks";
 import { PAY_ACCOUNTS, accountOf, payKeyOf } from "../../lib/pay-from.mjs";
 import { cardIdForItem } from "../../lib/card-cycle.mjs";
 
@@ -80,18 +81,25 @@ export function PayTag({ it, cards = [] }) {
     return <span class="paytag"><PayBadge info={info} />{info.label}</span>;
 }
 
+const PAY_SHORT = 6; // โชว์ก่อน 6 อัน (ใช้บ่อยก่อน) ที่เหลือกด ดูทั้งหมด กันแถวยาวเป็นพืดบนคอม
+
 /** แถวชิปในฟอร์ม: แตะอันที่เลือกอยู่ซ้ำ = ไม่ระบุ */
 export function PayFromPicker({ value, onChange, cards = [], labelId = "pay-l" }) {
+    const [all, setAll] = useState(false);
     const options = payOptions(cards);
+    let shown = all ? options : options.slice(0, PAY_SHORT);
+    if (!all && value && !shown.some((o) => o.key === value)) shown = [...shown.slice(0, PAY_SHORT - 1), options.find((o) => o.key === value)].filter(Boolean);
+    const rest = options.length - shown.length;
     return (
         <div class="field">
             <span class="fl" id={labelId}>จ่ายจาก <span class="mute">(ไม่เลือกก็ได้)</span></span>
             <div class="paychips" role="group" aria-labelledby={labelId}>
-                {options.map((o) => (
+                {shown.map((o) => (
                     <button type="button" key={o.key} class={value === o.key ? "on" : ""} aria-pressed={value === o.key} onClick={() => onChange(value === o.key ? "" : o.key)}>
                         <PayBadge info={o} />{o.label}
                     </button>
                 ))}
+                {rest > 0 && <button type="button" class="more" onClick={() => setAll(true)}>ดูทั้งหมด {options.length}</button>}
             </div>
         </div>
     );

@@ -17,6 +17,15 @@
         ],
         "createdAt": "2026-11-20T17:16:20.502Z",
         "reason": "Claude: blocks inside .ios are a drawn mock of the iOS Shortcuts editor screen (domain-appropriate illustration), not stacked content cards"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "web/src/styles.css"
+        ],
+        "createdAt": "2026-12-14T14:14:36.211Z",
+        "reason": "Claude: L1346 is the 16x3px line sample in the insight chart legend (.ins-legend-h i), not a card"
       }
     ]
   }
