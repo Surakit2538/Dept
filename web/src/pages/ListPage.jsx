@@ -198,6 +198,13 @@ export function mergeItems({ bills, wallet, filter = "all", mineOnly = false, se
     if (filter === "all" || filter === "group") {
         for (const b of mineOnly ? bills.mine : bills.all) out.push({ kind: "bill", key: "b:" + b.id, id: b.id, date: b.date, ts: b.ts || 0, b });
     }
+    // กรองตามบัตร/บัญชี: รวมบิลหารที่ฉันจ่ายด้วยอันนั้นด้วย (ยอดเต็มบิล ตรงกับหน้าบัตร)
+    if (pay) {
+        for (const b of bills.all) {
+            if (!b.iPaid || payKeyFor(b, cards) !== pay) continue;
+            out.push({ kind: "bill", key: "b:" + b.id, id: b.id, date: b.date, ts: b.ts || 0, b });
+        }
+    }
     if (filter !== "group") {
         for (const it of wallet.items) {
             if (filter === "personal" && it.type === "income") continue;
@@ -238,10 +245,10 @@ export function ListPage({ bills, wallet, month = "", today = "", search, onSear
     const locked = (b) => !isSuper && Boolean(openFrom) && String(b.date || "") < openFrom;
     const canDelete = (b) => canEdit(b) && !locked(b);
     // บัญชี/บัตรที่มีรายการเดือนนี้ (ไว้ทำชิปกรอง)
-    const payKeys = [...new Set(wallet.items.filter((x) => x.type !== "income").map((x) => payKeyFor(x, cards)).filter(Boolean))];
+    const payKeys = [...new Set([...wallet.items.filter((x) => x.type !== "income"), ...bills.all.filter((b) => b.iPaid)].map((x) => payKeyFor(x, cards)).filter(Boolean))];
     const payOn = filter === "personal" && payKeys.includes(pay) ? pay : "";
     const items = mergeItems({ bills, wallet, filter, mineOnly, search, pay: payOn, cards });
-    const paySum = payOn ? items.reduce((a, x) => a + (Number(x.it && x.it.amount) || 0), 0) : 0;
+    const paySum = payOn ? items.reduce((a, x) => a + (x.b ? x.b.amountSat / 100 : Number(x.it && x.it.amount) || 0), 0) : 0;
     const selectable = items.filter((x) => x.kind === "wallet" || canEdit(x.b)).map((x) => x.key);
     const live = picked.filter((k) => selectable.includes(k));
     const toggle = (k) => setPicked((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));

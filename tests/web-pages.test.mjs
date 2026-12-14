@@ -282,6 +282,11 @@ test("รายการ: รวมบิลกับรายการส่ว
     assert.deepEqual(keys({ filter: "income" }), ["w:w2"]);
     assert.deepEqual(keys({ mineOnly: true }), ["w:w1", "b:b1", "w:w2"], "เฉพาะของฉันกรองเฉพาะบิลกลุ่ม");
     assert.deepEqual(keys({ search: "กาแฟ" }), ["w:w1", "b:b2", "b:b1"], "ค้นหากรองรายการส่วนตัว (บิลกรองจากโมเดลบิลเอง)");
+    // กรองบัตร: รวมบิลหารที่ฉันจ่ายด้วยบัตรนั้น บิลที่เพื่อนจ่ายไม่รวม
+    const k1 = { id: "k1", bank: "KTC" };
+    const pb = { all: [{ ...b1, iPaid: true, cardId: "k1" }, { ...b2, iPaid: false, cardId: "k1" }], mine: [] };
+    const pw = { items: [{ id: "w3", type: "expense", desc: "น้ำมัน", date: "2026-11-04", ts: 1, cardId: "k1" }, ...wallet.items] };
+    assert.deepEqual(mergeItems({ bills: pb, wallet: pw, filter: "personal", pay: "c:k1", cards: [k1] }).map((x) => x.key), ["w:w3", "b:b1"]);
 });
 
 test("กล่องรายเดือนที่ตั้งไว้เป็นแบบพับได้ ปิดไว้ก่อน (บิลและกระเป๋า)", { skip: !hasTools }, async () => {
