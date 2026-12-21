@@ -15,7 +15,7 @@
  * เซิร์ฟเวอร์บอกเวอร์ชันล่าสุดมาด้วย ถ้าเครื่องนี้เก่ากว่าจะเตือนให้รันตัวติดตั้งอีกครั้ง
  */
 
-const SCRIPT_VERSION = "2.3.1";
+const SCRIPT_VERSION = "2.3.2";
 const BASE_URL = "https://dept-game.vercel.app";
 const WEB_URL = "https://liff.line.me/2008948704-db2goT00"; // เปิดผ่าน LINE ล็อกอินเงียบ
 const SELF_URL = "scriptable:///run/" + encodeURIComponent(Script.name());
@@ -147,19 +147,12 @@ async function present(a, sheet = false) {
     }
 }
 
-/** กล่องข้อความแจ้งผลในแอป (มีปุ่มเดียว) รันเบื้องหลังใช้แจ้งเตือนแทน */
+/**
+ * แจ้งผลเป็นแจ้งเตือนเสมอ (2.3.2): กล่องข้อความใบที่สองหลังกดปุ่มในกล่องแก้ไขมักเปิดไม่ได้ (Alerts are not supported in Siri)
+ * จึงไม่เปิดกล่องซ้อน ให้งานจบหลังกดปุ่มแรกเลย
+ */
 async function tell(title, message) {
-    if (!canShowUI()) { await notify(title, message || ""); return; }
-    const a = new Alert();
-    a.title = title;
-    a.message = message;
-    a.addAction("ตกลง");
-    try {
-        await present(a);
-    } catch (e) {
-        if (!(e instanceof NoUI)) throw e;
-        await notify(title, message || "");
-    }
+    await notify(title, message || "");
 }
 
 /** เลือกหมวด คืนรหัสหมวด หรือ "" ถ้ากดยกเลิก */
@@ -236,13 +229,8 @@ async function editBox(token, id) {
             continue;
         }
 
+        // ปุ่มสีแดง "ไม่ใช่รายจ่าย (ลบ)" ลบเลย ไม่ถามซ้ำ (กล่องยืนยันใบที่สองเปิดไม่ได้ เคยขึ้น error 12 และ 21 ธ.ค. 2569)
         if (act === "delete") {
-            const c = new Alert();
-            c.title = "ลบรายการนี้?";
-            c.message = desc + " " + baht(item.amount);
-            c.addDestructiveAction("ลบ");
-            c.addCancelAction("ไม่ลบ");
-            if ((await present(c)) !== 0) continue;
             try {
                 const r = await callApi(token, { action: "wallet-delete", id });
                 await tell(r && r.status === "deleted" ? "ลบแล้ว" : "ลบไม่สำเร็จ", (r && r.message) || "");

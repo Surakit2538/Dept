@@ -113,8 +113,8 @@ test("DeptAuto กล่องแก้ไข: แก้ชื่อแล้ว
     assert.match(alerts[0].title, /รายจ่าย 65\.00 บาท/);
     assert.equal(alerts[0].fields[0], "KSHER*SHOP123", "ช่องชื่อเติมชื่อเดิมไว้ให้");
     assert.deepEqual(alerts[0].actions, ["บันทึกส่วนตัว", "หารกับเพื่อน", "เปลี่ยนหมวด", "ไม่ใช่รายจ่าย (ลบ)"]);
-    assert.match(alerts[1].title, /ส่วนตัวแล้ว/);
-    assert.equal(notes.length, 0, "ทำในแอป ไม่ต้องเด้งแจ้งเตือนเพิ่ม");
+    assert.equal(alerts.length, 1, "ไม่เปิดกล่องซ้อน (กล่องใบที่สองเคยขึ้น Alerts are not supported in Siri)");
+    assert.match(notes[0].title, /ส่วนตัวแล้ว/, "แจ้งผลเป็นแจ้งเตือน");
 });
 
 test("DeptAuto กล่องแก้ไข: เปลี่ยนหมวดแล้วกลับมาหน้าเดิม ชื่อที่พิมพ์ไว้ไม่หาย แล้วส่งหมวดใหม่", async () => {
@@ -131,12 +131,11 @@ test("DeptAuto กล่องแก้ไข: หารกับเพื่อ
     assert.deepEqual(opened, ["https://liff.line.me/2008948704-db2goT00#split=w1"]);
 });
 
-test("DeptAuto กล่องแก้ไข: ลบ ต้องยืนยันก่อน, ไว้ทีหลัง ไม่แก้อะไร", async () => {
-    const del = await runAuto({ query: { edit: "w1" }, respond: editServer, answers: [{ i: 3 }, { i: 0 }, { i: 0 }] });
+test("DeptAuto กล่องแก้ไข: กด ไม่ใช่รายจ่าย (ลบ) ลบเลยไม่ถามซ้ำ แจ้งผลเป็นแจ้งเตือน, ไว้ทีหลัง ไม่แก้อะไร (21 ธ.ค. 2569)", async () => {
+    const del = await runAuto({ query: { edit: "w1" }, respond: editServer, answers: [{ i: 3 }, { siri: true }] });
     assert.deepEqual(del.calls.map((c) => c.body.action), ["wallet-get", "wallet-delete"]);
-    assert.match(del.alerts[2].title, /ลบแล้ว/);
-    const keep = await runAuto({ query: { edit: "w1" }, respond: editServer, answers: [{ i: 3 }, { i: -1 }, { i: -1 }] });
-    assert.deepEqual(keep.calls.map((c) => c.body.action), ["wallet-get"], "กด ไม่ลบ แล้วกลับหน้าเดิม กด ไว้ทีหลัง");
+    assert.equal(del.alerts.length, 1, "ไม่มีกล่องยืนยันซ้อน");
+    assert.match(del.notes[0].title, /ลบแล้ว/);
     const later = await runAuto({ query: { edit: "w1" }, respond: editServer, answers: [{ i: -1 }] });
     assert.deepEqual(later.calls.map((c) => c.body.action), ["wallet-get"]);
 });
@@ -148,9 +147,9 @@ test("DeptAuto กล่องแก้ไข: รายรับมีแค่
     assert.deepEqual(calls[1].body, { action: "wallet-update", id: "w1", desc: "เงินเดือน", confirm: true });
 });
 
-test("DeptAuto: ไม่พบรายการ แจ้งในกล่อง", async () => {
-    const { alerts } = await runAuto({ query: { edit: "w1" }, respond: () => ({ success: false, status: "error", message: "ไม่พบรายการนี้" }), answers: [{ i: 0 }] });
-    assert.match(alerts[0].title, /ไม่พบรายการนี้/);
+test("DeptAuto: ไม่พบรายการ แจ้งเป็นแจ้งเตือน", async () => {
+    const { notes } = await runAuto({ query: { edit: "w1" }, respond: () => ({ success: false, status: "error", message: "ไม่พบรายการนี้" }), answers: [{ i: 0 }] });
+    assert.match(notes[0].title, /ไม่พบรายการนี้/);
 });
 
 test("DeptAuto: ปุ่ม ส่วนตัว/ยืนยัน ของแจ้งเตือนรุ่นเก่า (confirm=) เปิดกล่องแก้ไขแทน", async () => {
@@ -163,7 +162,7 @@ test("DeptAuto: กด บันทึกเป็นรายจ่าย (save
     assert.deepEqual(calls[0].body, { action: "save", splitType: "personal" });
     assert.deepEqual(calls[1].body, { action: "wallet-get", id: "w1" });
     const expired = await runAuto({ query: { save: "personal" }, respond: () => ({ success: false, status: "expired", message: "สลิปหมดอายุแล้ว (เกิน 30 นาที)" }), answers: [{ i: 0 }] });
-    assert.match(expired.alerts[0].message, /หมดอายุ/);
+    assert.match(expired.notes[0].body, /หมดอายุ/);
 });
 
 test("DeptAuto: เงินเข้า (รุ่นเก่าที่ยังบันทึก) แจ้งเตือนไม่มีปุ่ม แตะตัวแจ้งเตือนเพื่อแก้", async () => {
@@ -188,11 +187,11 @@ test("DeptAuto: runsWithSiri ไม่เปิดกล่องข้อคว
     assert.equal(notes[0].openURL, "scriptable:///run/DeptAuto?edit=w9");
 });
 
-test("DeptAuto: กล่องข้อความถัดไปเปิดไม่ได้ (Siri) ไม่ขึ้น error เด้งแจ้งเตือนให้แตะแก้ไขแทน และยังไม่ลบ (12 ธ.ค. 2569)", async () => {
+test("DeptAuto: กล่องเลือกหมวด (ใบที่สอง) เปิดไม่ได้ (Siri) ไม่ขึ้น error เด้งแจ้งเตือนให้แตะแก้ไขแทน (12 ธ.ค. 2569)", async () => {
     const item = { id: "w9", type: "expense", amount: 10, desc: "ร้าน", date: "2026-12-12", unconfirmed: true };
-    const r = await runAuto({ query: { edit: "w9" }, answers: [{ i: 3 }, { siri: true }], respond: (b) => (b.action === "wallet-get" ? { item } : { status: "deleted" }) });
+    const r = await runAuto({ query: { edit: "w9" }, answers: [{ i: 2 }, { siri: true }], respond: (b) => (b.action === "wallet-get" ? { item } : { status: "saved" }) });
     assert.equal(r.alerts.length, 1, "กล่องแรกเปิดได้");
-    assert.ok(!r.calls.some((c) => c.body.action === "wallet-delete"), "ยังไม่ได้ยืนยันลบ ห้ามลบ");
+    assert.deepEqual(r.calls.map((c) => c.body.action), ["wallet-get"]);
     assert.equal(r.notes.length, 1);
     assert.match(r.notes[0].title, /แตะเพื่อแก้ไขรายการ/);
     assert.equal(r.notes[0].openURL, "scriptable:///run/DeptAuto?edit=w9");
