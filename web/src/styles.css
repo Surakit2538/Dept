@@ -715,6 +715,35 @@ html, body { touch-action: manipulation; overflow-x: clip; } /* แอนิเ�
 .sc-mon.cur i { background: var(--sun); opacity: 1; }
 .sc-mon:not(:disabled):hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .sc-mon:disabled { opacity: .45; cursor: default; }
+/* การ์ดรายปี: รายรับเทียบใช้ไป (แถบเดียว = ใช้ไปกี่ % ของรายรับเดือนนั้น) */
+.sc-sum.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sc-sum.three b { font-size: var(--fs-md); }
+.sc-sum .keep { background: var(--accent); color: var(--accent-ink); }
+.sc-sum .keep .lbl { color: inherit; opacity: .85; }
+.sc-hint { margin: 0; font-size: var(--fs-xs); }
+.sc-bar { display: block; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.sc-bar > span { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.sc-mon .pct { font-weight: 500; }
+.sc-mon.over b { color: var(--pay); }
+.sc-mon.over .sc-bar > span { background: var(--pay); }
+.sc-mon.cur .sc-bar { background: rgba(255, 255, 255, .25); }
+.sc-mon.cur .sc-bar > span { background: var(--sun); }
+.sc-mon.cur.over b { color: inherit; }
+/* หน้ารายรับ */
+.inc-box { background: var(--chip); border-radius: var(--r-md); padding: var(--s2) var(--s3); display: grid; gap: 2px; font-size: var(--fs-sm); }
+.inc-line { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+.inc-total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: var(--s2); }
+.inc-total > span { display: grid; }
+.inc-total b { font-size: var(--fs-lg); }
+.inc-row { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); cursor: pointer; border-radius: var(--r-md); }
+.inc-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lr-2 .s.inc-tags { flex-wrap: wrap; white-space: normal; }
+.kind.k-soft { background: var(--chip); color: var(--mute); }
+.inc-sheet .inc-box, .inc-sheet .inc-list, .inc-sheet .empty { margin-top: var(--s3); }
+.inc-sheet .inc-list { margin-bottom: var(--s4); }
+.inc-list .row { flex-wrap: wrap; row-gap: var(--s1); }
+.inc-list .lr-acts { width: 100%; justify-content: flex-end; }
+.hero .chip-btn .chev { opacity: .7; margin-left: -2px; }
 .dtile.sm { width: 44px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, .1); flex: none; }
 .dtile.sm .m { font-size: 10.5px; padding: 1px 0; }
 .dtile.sm .d { font-size: 17px; padding: 2px 0 3px; }

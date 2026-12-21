@@ -3,6 +3,7 @@ import { splitInstallments } from "../../lib/installments.mjs";
 import { guessCategoryKey, CATEGORY_GROUPS, CATEGORY_LIST } from "../../lib/categories.mjs";
 import { budgetFor, budgetStatus, goalStatus, savingPlan, suggestBudget } from "../../lib/budget.mjs";
 import { isDueMonth, everyOf, startOf, freqLabel, freqTag } from "../../lib/recurrence.mjs";
+import { incomeKindOf, incomeKindLabel, countsInBudget } from "../../lib/income-kinds.mjs";
 export { freqLabel, freqTag };
 import {
     normalizeName, shareOf, paidBy, computeMonthLedger, toDisplayPlan, walletMonth, displayBaht
@@ -115,6 +116,8 @@ export function buildHomeModel({ name, month, today = "", members, transactions,
     return {
         month,
         incomeSat: w.income,
+        // งบแนะนำคิดจากรายรับที่ไม่รวมโบนัส
+        budgetIncomeSat: Math.max(0, w.income - bonusSatOf(walletItems, month)),
         spentSat,
         personalSat: w.personalExpense,
         groupShareSat: w.groupShare,
@@ -160,7 +163,7 @@ export function buildBudgetModel(plan, m, today = "") {
         status,
         goals,
         saving,
-        suggestSat: Math.max(0, suggestBudget(m.incomeSat, personal, month) - Math.ceil(sharedPlanSat / 10000) * 10000),
+        suggestSat: Math.max(0, suggestBudget(m.budgetIncomeSat ?? m.incomeSat, personal, month) - Math.ceil(sharedPlanSat / 10000) * 10000),
         daysLeft,
         perDaySat: isNow && status.leftSat > 0 && daysLeft > 0 ? Math.floor(status.leftSat / daysLeft / 100) * 100 : 0
     };
@@ -191,7 +194,7 @@ export function buildBillSchedule({ me, month, today, group = [], personal = [],
         });
     }
     for (const t of personal) {
-        if (!t || t.active === false) continue;
+        if (!t || t.active === false || t.type === "income") continue; // รายรับทุกเดือน (เงินเดือน) ไม่ใช่บิล
         bills.push({ id: "p:" + t.id, kind: "personal", desc: String(t.desc || "รายจ่ายรายเดือน"), icon: t.icon || "", billingDay: Number(t.billingDay) || 1, mySat: sat(t.amount), totalSat: sat(t.amount), payer: my, people: 1, coverFor: false, every: everyOf(t), startMonth: startOf(t) });
     }
     const dayIn = (m, d) => Math.min(Math.max(1, Math.round(d) || 1), daysInMonth(m));
@@ -285,6 +288,30 @@ export function baht(n, { decimals = 0, sign = false } = {}) {
     const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
     const prefix = v < 0 ? "-" : sign && v > 0 ? "+" : "";
     return `${prefix}฿${s}`;
+}
+
+const satOf = (v) => Math.round((Number(v) || 0) * 100);
+function bonusSatOf(walletItems, month) {
+    return walletItems.filter((x) => x.type === "income" && String(x.date).startsWith(month) && !countsInBudget(incomeKindOf(x))).reduce((a, x) => a + satOf(x.amount), 0);
+}
+
+/**
+ * หน้ารายรับของเดือน: รายการพร้อมประเภท ป้าย รอเข้า (วันที่ยังไม่ถึง) และยอดที่ใช้คิดงบ (ไม่รวมโบนัส)
+ * รายการเก่าที่ไม่มีประเภท เดาจากชื่อ (lib/income-kinds.mjs)
+ */
+export function buildIncomeModel({ walletItems = [], month, today = "" }) {
+    const items = walletItems
+        .filter((x) => x.type === "income" && String(x.date).startsWith(month))
+        .map((x) => {
+            const kind = incomeKindOf(x);
+            const id = String(x.id || "");
+            const tplId = x.templateId || (id.match(/^wsub_(.+)_\d{4}-\d{2}$/) || [])[1] || "";
+            return { ...x, kind, kindLabel: incomeKindLabel(kind), sat: satOf(x.amount), inBudget: countsInBudget(kind), pending: Boolean(today) && String(x.date) > today, tplId };
+        })
+        .sort((a, b) => a.date.localeCompare(b.date) || b.sat - a.sat);
+    const totalSat = items.reduce((a, x) => a + x.sat, 0);
+    const budgetSat = items.filter((x) => x.inBudget).reduce((a, x) => a + x.sat, 0);
+    return { month, items, totalSat, budgetSat, bonusSat: totalSat - budgetSat };
 }
 
 /** ใช้ไป/รายรับรายเดือน (สตางค์) สำหรับกราฟรายเดือน months เรียงเก่า -> ใหม่ */

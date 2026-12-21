@@ -25,7 +25,7 @@ function Ring({ percent, of = "รายรับ", sub = "ใช้ไปแล
 }
 
 /** กล่องน้ำเงินเมื่อตั้งงบแล้ว: งบเหลือ / ใช้เกินงบ วงแหวน = ใช้ไปกี่ % ของงบ */
-function BudgetHero({ m, bm, today, onBudget }) {
+function BudgetHero({ m, bm, today, onBudget, onIncome = null }) {
     const st = bm.status;
     const over = st.leftSat < 0;
     return (
@@ -41,7 +41,7 @@ function BudgetHero({ m, bm, today, onBudget }) {
                 <div class="chips">
                     <button type="button" class="chip chip-btn" onClick={onBudget} aria-label={`งบ ${baht(st.budgetSat / 100)} แตะเพื่อแก้งบ`}>งบ <b class="num">{baht(st.budgetSat / 100)}</b></button>
                     <span class="chip"><Icon name="up" size={14} class="pay" />ใช้ไป <b class="num">{baht(st.spentSat / 100)}</b></span>
-                    {m.incomeSat > 0 && <span class="chip"><Icon name="down" size={14} class="rcv" />รายรับ <b class="num">{baht(m.incomeSat / 100)}</b></span>}
+                    {onIncome && <button type="button" class="chip chip-btn" onClick={onIncome} aria-label={`รายรับ ${baht(m.incomeSat / 100)} แตะเพื่อดูรายรับ`}><Icon name="down" size={14} class="rcv" />รายรับ <b class="num">{baht(m.incomeSat / 100)}</b><Icon name="right" size={12} class="chev" /></button>}
                 </div>
                 <p class="lbl hero-split">{bm.perDaySat > 0 ? <>เหลืออีก {bm.daysLeft} วัน ใช้ได้วันละ <b class="num">{baht(bm.perDaySat / 100)}</b></> : <>ส่วนตัว <span class="num">{baht(m.personalSat / 100)}</span> &middot; ส่วนของฉันในกลุ่ม <span class="num">{baht(m.groupShareSat / 100)}</span></>}</p>
             </div>
@@ -50,8 +50,8 @@ function BudgetHero({ m, bm, today, onBudget }) {
     );
 }
 
-export function Hero({ m, onAddIncome, today = "", bm = null, onBudget = null }) {
-    if (bm && bm.status.set) return <BudgetHero m={m} bm={bm} today={today} onBudget={onBudget} />;
+export function Hero({ m, onAddIncome, onIncome = null, today = "", bm = null, onBudget = null }) {
+    if (bm && bm.status.set) return <BudgetHero m={m} bm={bm} today={today} onBudget={onBudget} onIncome={onIncome} />;
     const hasIncome = m.incomeSat > 0;
     const over = hasIncome && m.netSat < 0;
     const label = !hasIncome ? "ใช้ไปเดือนนี้" : over ? "ใช้เกินรายรับ" : "เหลือใช้เดือนนี้";
@@ -68,7 +68,7 @@ export function Hero({ m, onAddIncome, today = "", bm = null, onBudget = null })
                     </div>
                 </div>
                 <div class="chips">
-                    <span class="chip"><Icon name="down" size={14} class="rcv" />รายรับ <b class="num">{baht(m.incomeSat / 100)}</b></span>
+                    {onIncome ? <button type="button" class="chip chip-btn" onClick={onIncome} aria-label={`รายรับ ${baht(m.incomeSat / 100)} แตะเพื่อดูรายรับ`}><Icon name="down" size={14} class="rcv" />รายรับ <b class="num">{baht(m.incomeSat / 100)}</b><Icon name="right" size={12} class="chev" /></button> : <span class="chip"><Icon name="down" size={14} class="rcv" />รายรับ <b class="num">{baht(m.incomeSat / 100)}</b></span>}
                     <span class="chip"><Icon name="up" size={14} class="pay" />ใช้ไป <b class="num">{baht(m.spentSat / 100)}</b></span>
                 </div>
                 <p class="lbl hero-split">ส่วนตัว <span class="num">{baht(m.personalSat / 100)}</span> &middot; ส่วนของฉันในกลุ่ม <span class="num">{baht(m.groupShareSat / 100)}</span></p>
@@ -284,22 +284,39 @@ export function DayView({ month, days, day, onDay }) {
 }
 
 export function YearView({ year, series, since, nowMonth, onPick }) {
-    const byMonth = Object.fromEntries((series || []).map((s) => [s.month, s.spentSat]));
+    const byMonth = Object.fromEntries((series || []).map((s) => [s.month, s]));
     const rows = Array.from({ length: 12 }, (_, i) => {
         const key = `${year}-${String(i + 1).padStart(2, "0")}`;
         const inRange = key >= since && key <= nowMonth;
-        return { key, label: TH_MONTHS[i], inRange, sat: inRange ? byMonth[key] || 0 : 0 };
+        const s = (inRange && byMonth[key]) || {};
+        return { key, label: TH_MONTHS[i], inRange, sat: s.spentSat || 0, inc: s.incomeSat || 0 };
     });
     const max = rows.reduce((a, r) => Math.max(a, r.sat), 0);
     return (
         <div class="sc-year">
-            {rows.map((r) => (
-                <button type="button" key={r.key} class={`sc-mon ${r.key === nowMonth ? "cur" : ""}`} disabled={!r.inRange} onClick={() => onPick(r.key)} aria-label={`${monthLabel(r.key)} ใช้ไป ${r.inRange ? baht(r.sat / 100) : "ไม่มีข้อมูล"}`}>
-                    <small>{r.label}</small>
-                    <b class="num">{r.inRange ? shortBaht(r.sat / 100) : "-"}</b>
-                    <i style={{ width: `${r.inRange && max > 0 ? Math.max(4, Math.round((r.sat / max) * 100)) : 0}%` }} />
-                </button>
-            ))}
+            {rows.map((r) => {
+                const cur = r.key === nowMonth ? "cur" : "";
+                if (r.inRange && r.inc > 0) {
+                    const net = r.inc - r.sat;
+                    const pct = Math.round((r.sat / r.inc) * 100);
+                    const txt = `${net < 0 ? "เกิน" : "เหลือ"} ${shortBaht(Math.abs(net) / 100)}`;
+                    return (
+                        <button type="button" key={r.key} class={`sc-mon ${cur} ${net < 0 ? "over" : ""}`} onClick={() => onPick(r.key)} aria-label={`${monthLabel(r.key)} รายรับ ${baht(r.inc / 100)} ใช้ไป ${baht(r.sat / 100)} ${txt}`}>
+                            <small>{r.label}</small>
+                            <b class="num">{txt}</b>
+                            <span class="sc-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, pct)}%` }} /></span>
+                            <small class="num pct">ใช้ {pct}%</small>
+                        </button>
+                    );
+                }
+                return (
+                    <button type="button" key={r.key} class={`sc-mon ${cur}`} disabled={!r.inRange} onClick={() => onPick(r.key)} aria-label={`${monthLabel(r.key)} ใช้ไป ${r.inRange ? baht(r.sat / 100) : "ไม่มีข้อมูล"}`}>
+                        <small>{r.label}</small>
+                        <b class="num">{r.inRange ? shortBaht(r.sat / 100) : "-"}</b>
+                        <i style={{ width: `${r.inRange && max > 0 ? Math.max(4, Math.round((r.sat / max) * 100)) : 0}%` }} />
+                    </button>
+                );
+            })}
         </div>
     );
 }
@@ -325,6 +342,7 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
     const prevYearOk = since < `${year}-01`;
     const nextYearOk = `${year + 1}-01` <= nowMonth;
     const total = (series || []).filter((s) => s.month.startsWith(String(year))).reduce((a, s) => a + s.spentSat, 0);
+    const incomeYear = (series || []).filter((s) => s.month.startsWith(String(year))).reduce((a, s) => a + (s.incomeSat || 0), 0);
     const counted = (series || []).filter((s) => s.month.startsWith(String(year)) && s.month >= since && s.month <= nowMonth).length;
 
     function pickDay(d) { setDay(d); setView("day"); }
@@ -352,10 +370,21 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
                     </div>
                     {series ? (
                         <>
-                            <div class="sc-sum">
-                                <div><span class="lbl">ใช้ไปทั้งปี</span><b class="num pay">{baht(total / 100)}</b></div>
-                                <div><span class="lbl">เฉลี่ยต่อเดือน</span><b class="num">{baht(counted > 0 ? total / 100 / counted : 0)}</b></div>
-                            </div>
+                            {incomeYear > 0 ? (
+                                <>
+                                    <div class="sc-sum three">
+                                        <div><span class="lbl">รายรับทั้งปี</span><b class="num">{baht(incomeYear / 100)}</b></div>
+                                        <div><span class="lbl">ใช้ไปทั้งปี</span><b class="num">{baht(total / 100)}</b></div>
+                                        <div class="keep"><span class="lbl">{incomeYear >= total ? "เหลือเก็บ" : "ใช้เกิน"}</span><b class="num">{baht(Math.abs(incomeYear - total) / 100)}</b></div>
+                                    </div>
+                                    <p class="lbl sc-hint">แถบ = ใช้ไปกี่ % ของรายรับเดือนนั้น เต็มแถบ = ใช้หมด</p>
+                                </>
+                            ) : (
+                                <div class="sc-sum">
+                                    <div><span class="lbl">ใช้ไปทั้งปี</span><b class="num pay">{baht(total / 100)}</b></div>
+                                    <div><span class="lbl">เฉลี่ยต่อเดือน</span><b class="num">{baht(counted > 0 ? total / 100 / counted : 0)}</b></div>
+                                </div>
+                            )}
                             <YearView year={year} series={series} since={since} nowMonth={nowMonth} onPick={pickMonth} />
                         </>
                     ) : <p class="empty" aria-busy="true">กำลังโหลดข้อมูลทั้งปี</p>}
@@ -383,12 +412,12 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
     );
 }
 
-export function HomePage({ model, series, month, onMonth, onAddIncome, profiles = [], today = "", nowMonth = "", since = "", onNeedYear, bm = null, onBudget = null, bills = null, me = "", onBills = () => {}, onCard = null, insight = null, onInsight = () => {} }) {
+export function HomePage({ model, series, month, onMonth, onAddIncome, onIncome = null, profiles = [], today = "", nowMonth = "", since = "", onNeedYear, bm = null, onBudget = null, bills = null, me = "", onBills = () => {}, onCard = null, insight = null, onInsight = () => {} }) {
     const now = nowMonth || month;
     return (
         <div class="home-grid">
             <div class="col">
-                <Hero m={model} onAddIncome={onAddIncome} today={today} bm={bm} onBudget={onBudget} />
+                <Hero m={model} onAddIncome={onAddIncome} onIncome={onIncome} today={today} bm={bm} onBudget={onBudget} />
                 <OweCards m={model} profiles={profiles} month={month} nowMonth={now} />
                 {month === now && <NextBills sched={bills} me={me} onOpen={onBills} onCard={onCard} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} />}
                 <Categories cats={model.categories} bm={bm} onBudget={onBudget} insight={insight} onInsight={onInsight} />

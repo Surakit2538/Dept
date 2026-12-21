@@ -136,7 +136,7 @@ function Recurring({ me, isAdmin, version, onError, onMine = () => {}, pictures 
         loadWalletTemplates().then((l) => on && setMine(l)).catch(() => on && setMine([]));
         return () => { on = false; };
     }, [version, tick]);
-    const b = bills || [], w = mine || [];
+    const b = bills || [], w = (mine || []).filter((t) => t.type !== "income"); // รายรับทุกเดือนอยู่หน้ารายรับ
     if (b.length + w.length === 0) return null;
     const ev = (t) => ([3, 6, 12].includes(Number(t.every)) ? Number(t.every) : 1);
     // ยอดของฉัน: บิลกลุ่ม = ส่วนของฉัน (จ่ายแทนเพื่อน = 0), ส่วนตัว = ทั้งหมด (ใช้กับกราฟทั้งปี)

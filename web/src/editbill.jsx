@@ -3,7 +3,9 @@ import { useState } from "preact/hooks";
 import { Sheet } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
 import { BILL_ICONS, guessBillIcon, buildBill, equalSplit, buildSplitEdit, isEqualSplit, splitsForAmount, baht } from "./model.js";
-import { updateBillFields, updateBillSplits, updateWalletEntry, updateWalletTemplate, updateTemplate, confirmWalletEntries } from "./data.js";
+import { updateBillFields, updateBillSplits, updateWalletEntry, updateWalletTemplate, updateTemplate, confirmWalletEntries, stopWalletTemplate } from "./data.js";
+import { IncomeKindPicker } from "./income.jsx";
+import { incomeKindOf } from "../../lib/income-kinds.mjs";
 import { YearRing, FreqPicker } from "./freq.jsx";
 import { PayFromPicker, payKeyFor, payFields, rememberPay } from "./payfrom.jsx";
 const TH_MONTH_FULL = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -129,6 +131,9 @@ export function EditBillSheet({ bill, onClose, onSaved, members = [], me = "", l
 export function EditWalletSheet({ item, onClose, onSaved, onSplit = null, cards = [] }) {
     const isIncome = item.type === "income";
     const [desc, setDesc] = useState(item.desc || "");
+    const kind0 = isIncome ? incomeKindOf(item) : "";
+    const [kind, setKind] = useState(kind0);
+    const [stopped, setStopped] = useState(false);
     // จ่ายจาก: ป้ายเดิม (รายการจาก SMS/อีเมลบัตรที่ยังจับคู่บัตรไม่ได้ ไม่ได้เลือกไว้ แต่แสดงบรรทัดยอดเหมือนเดิม)
     const payStart = (() => { const k = payKeyFor(item, cards); return k.startsWith("s:") ? "" : k; })();
     const [pay, setPay] = useState(payStart);
@@ -141,7 +146,7 @@ export function EditWalletSheet({ item, onClose, onSaved, onSplit = null, cards 
         setErr("");
         setBusy(true);
         try {
-            await updateWalletEntry(item.id, { desc: desc.trim() || (isIncome ? "รายรับ" : "รายจ่าย"), ...(isIncome ? {} : { icon: faOf(iconKey) }), ...(!isIncome && pay !== payStart ? payFields(pay) : {}), confirm: true });
+            await updateWalletEntry(item.id, { desc: desc.trim() || (isIncome ? "รายรับ" : "รายจ่าย"), ...(isIncome ? (kind !== item.category ? { category: kind } : {}) : { icon: faOf(iconKey) }), ...(!isIncome && pay !== payStart ? payFields(pay) : {}), confirm: true });
             if (!isIncome && pay && pay !== payStart) rememberPay(pay);
             onSaved();
             onClose();
@@ -154,11 +159,15 @@ export function EditWalletSheet({ item, onClose, onSaved, onSplit = null, cards 
             )}
             <p class="lbl">ยอด <b class="num">{Number(item.amount || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท</b> &middot; วันที่ {String(item.date || "").slice(8, 10)}/{String(item.date || "").slice(5, 7)}{item.card ? ` · บัตร ${item.card}` : ""}</p>
             <div class="field"><label for="ew-desc">ชื่อรายการ</label><input id="ew-desc" type="text" maxLength={100} value={desc} onInput={(e) => setDesc(e.currentTarget.value)} /></div>
+            {isIncome && <IncomeKindPicker value={kind} onPick={setKind} labelId="ew-kind-l" />}
             {!isIncome && <CategoryPicker value={iconKey} onPick={setIconKey} labelId="ew-cat-l" />}
             {!isIncome && <PayFromPicker value={pay} onChange={setPay} cards={cards} labelId="ew-pay-l" />}
             <p class="lbl">ยอดเงินและวันที่แก้ไม่ได้ ถ้าผิดให้ลบแล้วเพิ่มใหม่</p>
             {err && <p class="msg" role="alert">{err}</p>}
             <button type="submit" class="btn block" disabled={busy}>{busy ? "กำลังบันทึก" : item.unconfirmed ? "ยืนยันและบันทึก" : "บันทึก"}</button>
+            {isIncome && item.tplId && (stopped
+                ? <p class="lbl" role="status">หยุดแล้ว เดือนหน้าจะไม่ลงให้อีก รายการนี้ยังอยู่</p>
+                : <button type="button" class="btn ghost block" disabled={busy} onClick={async () => { try { await stopWalletTemplate(item.tplId); setStopped(true); onSaved(); } catch (ex) { setErr(ex.message || "หยุดไม่สำเร็จ"); } }}>หยุดลงให้ทุกเดือน</button>)}
             {onSplit && !isIncome && (
                 <button type="button" class="btn ghost block" disabled={busy} onClick={() => onSplit(item)}><Icon name="people" size={16} />เปลี่ยนเป็นบิลหารกับเพื่อน</button>
             )}

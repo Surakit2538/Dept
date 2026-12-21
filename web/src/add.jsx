@@ -9,6 +9,8 @@ import { ItemSplit } from "./itemsplit.jsx";
 import { computeItemSplit, receiptForBill } from "../../lib/receipt-split.mjs";
 import { FreqBox } from "./freq.jsx";
 import { PayFromPicker, payOptions, lastPay, payFields, rememberPay } from "./payfrom.jsx";
+import { IncomeKindPicker } from "./income.jsx";
+import { guessIncomeKind } from "../../lib/income-kinds.mjs";
 
 export function AddSheet({ onClose, onSaved, save, saveBill, today, members, me, suggested = [], initial = null, prefill = null, convertWallet = null, openFrom = "", cards = [], canScan = false, readReceipt = null }) {
     const [mode, setMode] = useState(initial); // null | "bill" | "expense" | "income"
@@ -48,18 +50,22 @@ function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [] }) {
     // จ่ายจาก: เลือกอันที่ใช้ล่าสุดไว้ให้ (แตะซ้ำ = ไม่ระบุ)
     const [pay, setPay] = useState(() => (type === "income" ? "" : lastPay(payOptions(cards))));
     const income = type === "income";
-    const onDesc = (v) => { setDesc(v); if (!iconTouched && !income) setIconKey(guessBillIcon(v)); };
+    // รายรับ: ประเภท (เดาจากชื่อจนกว่าจะเลือกเอง) · วันที่เงินเข้าเลือกล่วงหน้าได้ถึงสิ้นเดือน (ขึ้นป้าย รอเข้า)
+    const [kind, setKind] = useState("salary");
+    const [kindTouched, setKindTouched] = useState(false);
+    const maxDate = income ? `${today.slice(0, 8)}${String(new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0")}` : today;
+    const onDesc = (v) => { setDesc(v); if (!iconTouched && !income) setIconKey(guessBillIcon(v)); if (income && !kindTouched && v.trim()) setKind(guessIncomeKind(v)); };
     async function submit(e) {
         e.preventDefault();
         setErr("");
         const n = Number(amount);
         if (!Number.isFinite(n) || n <= 0) { setErr("ใส่จำนวนเงินเป็นตัวเลขมากกว่า 0"); return; }
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) { setErr("เลือกวันที่ไม่เกินวันนี้"); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > maxDate) { setErr(income ? "เลือกวันที่ไม่เกินสิ้นเดือนนี้" : "เลือกวันที่ไม่เกินวันนี้"); return; }
         setBusy(true);
         try {
-            await save({ type, amount: n, desc: desc.trim() || undefined, date, ...(income ? {} : { icon: faOf(iconKey) }), ...(monthly && !income ? { recurring: true, every } : {}), ...(!income && pay ? payFields(pay) : {}) });
+            await save({ type, amount: n, desc: desc.trim() || undefined, date, ...(income ? { category: kind } : { icon: faOf(iconKey) }), ...(monthly ? (income ? { recurring: true } : { recurring: true, every }) : {}), ...(!income && pay ? payFields(pay) : {}) });
             if (!income && pay) rememberPay(pay);
-            onSaved(income ? "บันทึกรายรับแล้ว" : monthly ? `บันทึกรายจ่ายแล้ว และจะสร้างซ้ำ${every === 1 ? "ทุกเดือน" : every === 12 ? "ทุกปี" : `ทุก ${every} เดือน`}` : "บันทึกรายจ่ายแล้ว", [date.slice(0, 7)]);
+            onSaved(income ? (monthly ? "บันทึกรายรับแล้ว และจะลงให้เองทุกเดือน" : "บันทึกรายรับแล้ว") : monthly ? `บันทึกรายจ่ายแล้ว และจะสร้างซ้ำ${every === 1 ? "ทุกเดือน" : every === 12 ? "ทุกปี" : `ทุก ${every} เดือน`}` : "บันทึกรายจ่ายแล้ว", [date.slice(0, 7)]);
             onClose();
         } catch (ex) {
             setErr(ex.message || "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
@@ -74,9 +80,20 @@ function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [] }) {
                 <input id="f-amount" class="num" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" required value={amount} aria-invalid={err && !(Number(amount) > 0) ? "true" : undefined} onInput={(e) => setAmount(e.currentTarget.value)} />
             </div>
             <div class="field"><div class="hd-row"><label for="f-desc">รายการ</label>{!income && brandOf(desc) && <ItemIcon desc={desc} name="dots" size={24} iconSize={12} />}</div><input id="f-desc" type="text" maxLength={100} placeholder={income ? "เช่น เงินเดือน" : "เช่น กาแฟ"} value={desc} onInput={(e) => onDesc(e.currentTarget.value)} /></div>
+            {income && <IncomeKindPicker value={kind} onPick={(k) => { setKind(k); setKindTouched(true); }} />}
             {!income && <CategoryPicker value={iconKey} onPick={(k) => { setIconKey(k); setIconTouched(true); }} labelId="f-cat-l" hint={!iconTouched && desc.trim() ? "เลือกให้อัตโนมัติ" : ""} />}
             {!income && <PayFromPicker value={pay} onChange={setPay} cards={cards} labelId="f-pay-l" />}
-            <DatePickerField id="f-date" label="วันที่" value={date} onChange={setDate} max={today} today={today} />
+            <DatePickerField id="f-date" label={income ? "วันที่เงินเข้า" : "วันที่"} value={date} onChange={setDate} max={maxDate} today={today} />
+            {income && (
+                <div class="field">
+                    <span class="fl" id="f-inc-l">ได้แบบ</span>
+                    <div class="seg" role="group" aria-labelledby="f-inc-l">
+                        <button type="button" class={!monthly ? "on" : ""} aria-pressed={!monthly} onClick={() => setMonthly(false)}>ครั้งเดียว</button>
+                        <button type="button" class={monthly ? "on" : ""} aria-pressed={monthly} onClick={() => setMonthly(true)}>ทุกเดือน</button>
+                    </div>
+                    {monthly && <small>เงินเข้าทุกวันที่ {Number(date.slice(8, 10))} ระบบลงให้เองทุกต้นเดือน ขึ้นป้าย "รอเข้า" จนถึงวันนั้น (หยุดหรือแก้ได้ที่หน้ารายรับ)</small>}
+                </div>
+            )}
             {!income && (
                 <div class="field">
                     <span class="fl" id="f-type-l">ชำระแบบ</span>

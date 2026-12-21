@@ -4,7 +4,7 @@
 import { render } from "preact";
 import { useState, useEffect, useMemo } from "preact/hooks";
 import "./styles.css";
-import { buildHomeModel, buildInsightModel, buildMonthly, buildClearModel, buildWalletModel, buildBillsModel, buildBudgetModel, buildBillSchedule, lastMonths, shiftMonth } from "./model.js";
+import { buildHomeModel, buildIncomeModel, buildInsightModel, buildMonthly, buildClearModel, buildWalletModel, buildBillsModel, buildBudgetModel, buildBillSchedule, lastMonths, shiftMonth } from "./model.js";
 // โหลดหน้าแบบเดียวกับแอปจริง (Lazy) เพื่อให้ตรวจการสลับแท็บได้เหมือนของจริง
 import { MonthPicker, Shell, Skeleton, ErrorState, Lazy, PageSwap } from "./ui.jsx";
 import { Loader } from "./icons.jsx";
@@ -61,7 +61,9 @@ const fakeRead = () => new Promise((ok) => setTimeout(() => ok(new URLSearchPara
     : { store: "หมูย่างเกาหลี", currency: "THB", total: 2604, items: [{ name: "Pro 30 Discount Adult", qty: 5, amount: 1895 }, { name: "Pro 30 Discount Child", qty: 1, amount: 239 }, { name: "Singha", qty: 4, amount: 440 }] }), 1200));
 const settlements = [{ id: "s1", status: "verified", month: now, from: "BEN", to: "GAME", amount: 300, createdAt: "2026-11-10", verifiedByAdmin: false }];
 const wallet = lastMonths(now, 6).flatMap((m, i) => [
-    { id: `inc${i}`, type: "income", amount: 25000, date: `${m}-01`, desc: "เงินเดือน", timestamp: 1 },
+    { id: `inc${i}`, type: "income", amount: 40000, date: `${m}-25`, desc: "เงินเดือน", category: "salary", templateId: "tsal", timestamp: 1 },
+    ...(i === 5 ? [{ id: "side1", type: "income", amount: 5000, date: `${m}-12`, desc: "ขายของออนไลน์", category: "side", timestamp: 1 }, { id: "bonus1", type: "income", amount: 20000, date: `${m}-15`, desc: "โบนัสสิ้นปี", timestamp: 1 }] : []),
+    ...(i === 2 ? [{ id: "big", type: "expense", amount: 52000, date: `${m}-20`, desc: "ซ่อมรถ", icon: "fa-car", timestamp: 2 }] : []),
     { id: `ex${i}`, type: "expense", amount: 320 + i * 40, date: `${m}-05`, desc: "ตัดผม", icon: "fa-scissors", account: "kbank", timestamp: 2 },
     { id: `cash${i}`, type: "expense", amount: 65, date: `${m}-09`, desc: "กาแฟ", icon: "fa-mug-hot", account: "cash", timestamp: 2 },
     // รายการที่บันทึกอัตโนมัติจาก SMS บัตร (ยังไม่ยืนยัน) ดูป้ายและแถบยืนยัน
@@ -135,6 +137,8 @@ function Preview() {
     const [plan, setPlan] = useState(params.get("plan") === "none" ? EMPTY_PLAN : params.get("plan") === "over" ? OVER_PLAN : SAMPLE_PLAN);
     const billRaw = params.get("bills") === "none" ? { group: [], personal: [] } : SAMPLE_BILLS;
     const [billCal, setBillCal] = useState(params.get("sheet") === "billcal");
+    const [incomeOpen, setIncomeOpen] = useState(params.get("sheet") === "income"); // ?sheet=income หน้ารายรับ
+    const [editIncome, setEditIncome] = useState(null);
     const [insightOpen, setInsightOpen] = useState(params.get("sheet") === "insight"); // ?sheet=insight หน้าสรุปเชิงลึก
     const [cardsData, setCardsData] = useState(() => sampleCards(params.get("cards")));
     const [cardSheet, setCardSheet] = useState(() => { const k = params.get("sheet"); return k === "card" ? { kind: "detail", id: "k1" } : k === "cardadd" ? { kind: "add" } : null; });
@@ -171,7 +175,7 @@ function Preview() {
     else if (tab === "list") body = <Lazy load={loadList} name="ListPage" fallback={<Skeleton blocks={3} />} members={members} bills={buildBillsModel({ name: who, month, transactions: T, search })} wallet={buildWalletModel({ name: who, month, walletItems: who === "GAME" ? W : [], transactions: T, settlements: S })} month={month} today={today} search={search} onSearch={setSearch} me={who} isAdmin={who === "GAME"} openFrom={`${now}-01`} privateMode={Boolean(mine)} cards={cardsData.enabled ? cardsData.cards : []} onChanged={() => setToast("ลบแล้ว (ตัวอย่าง)")} onError={setToast} onInfo={setToast} />;
     else if (tab === "clear") body = <Lazy load={loadClear} name="ClearPage" fallback={<Skeleton blocks={2} />} isAdmin={who === "GAME"} privateMode={Boolean(mine)} model={buildClearModel({ name: who, month, members, transactions: T, settlements: S, planLines: planL(month) })} profiles={profiles} month={month} back={{ receivedSat: 30000, paidSat: 0 }} onChanged={() => {}} />;
     else if (tab === "me") body = <Lazy load={loadMe} name="MePage" fallback={<Skeleton blocks={2} />} auth={{ user: { name: who, memberId: "m1", isAdmin: who === "GAME" } }} profiles={profiles} onSaved={() => {}} onRefresh={() => {}} bm={bmNow} onBudget={() => setPlanSheet({ kind: "budget" })} onGoalAdd={() => setPlanSheet({ kind: "goal" })} onGoalMove={(goal, dir) => setPlanSheet({ kind: "move", goal, dir })} onGoalEdit={(goal) => setPlanSheet({ kind: "goal", goal })} onGoalShared={(goal) => setPlanSheet({ kind: "shared", goal })} cards={cardsData} privacy={priv && who === "GAME" ? { hide: hideOn, super: true } : null} seeAll={seeAll} onSeeAll={setSeeAll} onPrivacy={setHideOn} onToast={setToast} onCardAdd={() => setCardSheet({ kind: "add" })} onCardOpen={(c) => setCardSheet({ kind: "detail", id: c.id })} />;
-    else body = <HomePage model={home} series={series} month={month} onMonth={setMonth} onAddIncome={() => setSheet("income")} profiles={profiles} today={today} nowMonth={now} since={shiftMonth(now, -11)} bm={bmHome} onBudget={() => setPlanSheet({ kind: "budget" })} bills={buildBillSchedule({ me: who, month: now, today, ...billRaw, cards: cardsData.cards })} me={who} onBills={() => setBillCal(true)} onCard={(id) => setCardSheet({ kind: "detail", id })} insight={insight} onInsight={() => setInsightOpen(true)} />;
+    else body = <HomePage model={home} series={series} month={month} onMonth={setMonth} onAddIncome={() => setSheet("income")} onIncome={() => setIncomeOpen(true)} profiles={profiles} today={today} nowMonth={now} since={shiftMonth(now, -11)} bm={bmHome} onBudget={() => setPlanSheet({ kind: "budget" })} bills={buildBillSchedule({ me: who, month: now, today, ...billRaw, cards: cardsData.cards })} me={who} onBills={() => setBillCal(true)} onCard={(id) => setCardSheet({ kind: "detail", id })} insight={insight} onInsight={() => setInsightOpen(true)} />;
     return (
         <>
             <Shell tab={tab} onTab={go} userName={who} onAdd={() => setSheet("menu")} tools={tab !== "me" && <MonthPicker month={month} onChange={setMonth} min={shiftMonth(now, -11)} max={now} />}><PageSwap page={tab}>{body}</PageSwap></Shell>
@@ -179,6 +183,10 @@ function Preview() {
             {params.get("choose") && <Lazy load={() => import("./editbill.jsx")} name="ChooseSheet" item={{ id: "auto0", type: "expense", amount: 175, date: `${now}-17`, desc: "LINE MAN Dragon", card: "ttb-2468", unconfirmed: true }} members={members} me={who} suggested={members.filter((x) => x !== who).slice(0, 4)} today={today} saveBill={async () => new Promise((r) => setTimeout(r, 600))} removeWallet={async () => {}} onClose={() => setToast("ปิด (ตัวอย่าง)")} onDone={setToast} onMoreSplit={() => setToast("เปิดฟอร์มบิลเต็ม (ตัวอย่าง)")} />}
             {cardSheet && (cardSheet.kind === "add" || cardSheet.kind === "edit") && <Lazy load={() => import("./cards.jsx")} name="CardEditSheet" card={cardSheet.card || null} onClose={() => setCardSheet(null)} onSave={(c) => cardFake(c.id ? "แก้บัตรแล้ว" : "เพิ่มบัตรแล้ว")} onDelete={(id) => cardFake("ลบบัตรแล้ว", (cs) => cs.filter((x) => x.id !== id))} />}
             {cardOpen && <Lazy load={() => import("./cards.jsx")} name="CardDetailSheet" card={cardOpen} onClose={() => setCardSheet(null)} onEdit={(c) => setCardSheet({ kind: "edit", card: c })} onPaid={(id, paid) => cardFake(paid ? "จ่ายแล้ว" : "ยกเลิก จ่ายแล้ว", (cs) => cs.map((x) => (x.id === id && x.due ? { ...x, due: { ...x.due, paid } } : x)))} />}
+            {incomeOpen && <Lazy load={() => import("./income.jsx")} name="IncomeSheet" inc={buildIncomeModel({ walletItems: who === "GAME" ? W : [], month, today })} suggestSat={month === now ? bmNow.suggestSat : null} budgetSat={bmNow.status.budgetSat}
+                onUseBudget={() => fake("ตั้งงบเดือนนี้แล้ว")} onSaveGoal={() => { setIncomeOpen(false); setPlanSheet({ kind: "move", goal: SAMPLE_PLAN.goals[0], dir: "in" }); }}
+                onEdit={setEditIncome} onAdd={() => { setIncomeOpen(false); setSheet("income"); }} onClose={() => setIncomeOpen(false)} />}
+            {editIncome && <Lazy load={() => import("./editbill.jsx")} name="EditWalletSheet" item={editIncome} onClose={() => setEditIncome(null)} onSaved={() => {}} />}
             {insightOpen && <Lazy load={() => import("./insight.jsx")} name="InsightSheet" ins={insight} month={month} onMonth={setMonth} since={shiftMonth(now, -11)} nowMonth={now} onClose={() => setInsightOpen(false)} />}
             {billCal && <Lazy load={loadBillCal} name="BillCalendarSheet" data={{ ...billRaw, cards: cardsData.cards }} pictures={Object.fromEntries(profiles.map((p) => [p.name, p.pictureUrl]))} me={who} today={today} onClose={() => setBillCal(false)} />}
             {planSheet && planSheet.kind === "budget" && <Lazy load={loadPlanUi} name="BudgetSheet" plan={plan} nowMonth={now} suggestSat={bmNow.suggestSat} onClose={() => setPlanSheet(null)} onSave={() => fake("บันทึกงบแล้ว")} />}
