@@ -743,7 +743,7 @@ html, body { touch-action: manipulation; overflow-x: clip; } /* แอนิเ�
 .inc-sheet .inc-list { margin-bottom: var(--s4); }
 .inc-list .row { flex-wrap: wrap; row-gap: var(--s1); }
 .inc-list .lr-acts { width: 100%; justify-content: flex-end; }
-.hero .chip-btn .chev { opacity: .7; margin-left: -2px; }
+.hero .chip-btn .chev { margin-left: -2px; color: inherit; }
 .dtile.sm { width: 44px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, .1); flex: none; }
 .dtile.sm .m { font-size: 10.5px; padding: 1px 0; }
 .dtile.sm .d { font-size: 17px; padding: 2px 0 3px; }
@@ -875,7 +875,7 @@ html, body { touch-action: manipulation; overflow-x: clip; } /* แอนิเ�
 .link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sec-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
 .sec-row .sec-t { flex: 1; min-width: 0; }
-.hero .chip-btn { border: 0; font: inherit; cursor: pointer; }
+.hero .chip-btn { border: 0; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .hero .chip-btn:hover { background: rgba(255, 255, 255, .26); }
 .set-budget { display: inline-flex; align-items: center; gap: 4px; margin-top: var(--s3); border: 0; border-radius: 999px; padding: 5px 12px; background: rgba(255, 255, 255, .16); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
 .set-budget:hover { background: rgba(255, 255, 255, .26); }

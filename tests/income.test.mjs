@@ -5,7 +5,7 @@ import { guessIncomeKind, incomeKindOf, countsInBudget } from "../lib/income-kin
 import { buildWalletEntry } from "../lib/wallet-service.mjs";
 import { createShortcutHandler } from "../lib/shortcut-service.mjs";
 import { createWalletSubscriptionJob } from "../lib/subscriptions.mjs";
-import { buildHomeModel, buildBudgetModel, buildIncomeModel, buildBillSchedule } from "../web/src/model.js";
+import { buildHomeModel, buildBudgetModel, buildIncomeModel, buildBillSchedule, buildWalletModel } from "../web/src/model.js";
 import { createFakeFirestore, createFakeRes } from "./fake-firestore.mjs";
 
 const NOV13 = Date.parse("2026-11-13T05:00:00Z");
@@ -75,6 +75,11 @@ test("buildIncomeModel: ป้ายรอเข้า, ทุกเดือน
     assert.equal(sal.pending, true);
     assert.equal(sal.tplId, "t1");
     assert.equal(inc.items.find((x) => x.id === "x").pending, false);
+});
+
+test("หน้ารายการส่งประเภทต่อ (แก้จากหน้ารายการต้องไม่เปลี่ยนโบนัสกลับเป็นเงินเดือน)", () => {
+    const w = buildWalletModel({ name: "GAME", month: "2026-11", transactions: [], settlements: [], walletItems: [{ id: "a", type: "income", amount: 1, date: "2026-11-02", desc: "เงินเดือน", category: "bonus" }] });
+    assert.equal(incomeKindOf(w.items[0]), "bonus");
 });
 
 test("ปฏิทินบิลไม่นับรายรับทุกเดือน", () => {

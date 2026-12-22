@@ -347,7 +347,7 @@ function App() {
             {cardOpen && <Lazy load={loadCardsUi} name="CardDetailSheet" card={cardOpen} onClose={() => setCardSheet(null)} onEdit={(c) => setCardSheet({ kind: "edit", card: c })}
                 onPaid={(id, paid, key) => cardDo(setCardPaid(id, paid, key), paid ? "จ่ายแล้ว ไม่เตือนรอบนี้อีก" : "ยกเลิก จ่ายแล้ว").catch((e) => setToast(e.message))} />}
             {incomeM && <Lazy load={() => import("./income.jsx")} name="IncomeSheet" inc={incomeM}
-                suggestSat={month === nowMonth && bmNow && plan ? bmNow.suggestSat : null} budgetSat={bmNow ? bmNow.status.budgetSat : 0}
+                suggestSat={month === nowMonth && bmNow && plan ? bmNow.suggestSat : null} savingSat={bmNow ? bmNow.saving.planSat : 0} budgetSat={bmNow ? bmNow.status.budgetSat : 0}
                 onUseBudget={(total) => {
                     // ยังไม่เคยตั้งงบปกติ = ตั้งเป็นงบทุกเดือน มีแล้ว = ตั้งเฉพาะเดือนนี้ (หมวดเดิมคงไว้)
                     const hasDefault = plan.budget && Number(plan.budget.total) > 0;

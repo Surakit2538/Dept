@@ -685,7 +685,7 @@ export async function loadBillSchedule() {
     const [group, personal] = await Promise.all([loadTemplates(), loadWalletTemplates().catch(() => [])]);
     const v = {
         group: group.map((t) => ({ id: t.id, desc: t.desc, amount: t.amount, billingDay: t.billingDay, payer: t.payer, splits: t.splits, icon: t.icon, active: t.active, every: t.every, startMonth: t.startMonth })),
-        personal: personal.map((t) => ({ id: t.id, desc: t.desc, amount: t.amount, billingDay: t.billingDay, icon: t.icon, every: t.every, startMonth: t.startMonth }))
+        personal: personal.filter((t) => t.type !== "income") // รายรับทุกเดือนไม่ใช่บิล
     };
     cacheSet(key, v);
     return v;

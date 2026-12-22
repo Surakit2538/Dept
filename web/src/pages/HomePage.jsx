@@ -342,7 +342,11 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
     const prevYearOk = since < `${year}-01`;
     const nextYearOk = `${year + 1}-01` <= nowMonth;
     const total = (series || []).filter((s) => s.month.startsWith(String(year))).reduce((a, s) => a + s.spentSat, 0);
-    const incomeYear = (series || []).filter((s) => s.month.startsWith(String(year))).reduce((a, s) => a + (s.incomeSat || 0), 0);
+    // เหลือเก็บ: เทียบเฉพาะเดือนที่กรอกรายรับ (เดือนที่ไม่กรอก ถ้านับด้วยจะกลายเป็นใช้เกิน)
+    const withInc = (series || []).filter((s) => s.month.startsWith(String(year)) && s.incomeSat > 0);
+    const incomeYear = withInc.reduce((a, s) => a + s.incomeSat, 0);
+    const keepYear = incomeYear - withInc.reduce((a, s) => a + s.spentSat, 0);
+    const someMissing = (series || []).some((s) => s.month.startsWith(String(year)) && s.spentSat > 0 && !(s.incomeSat > 0));
     const counted = (series || []).filter((s) => s.month.startsWith(String(year)) && s.month >= since && s.month <= nowMonth).length;
 
     function pickDay(d) { setDay(d); setView("day"); }
@@ -375,9 +379,9 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
                                     <div class="sc-sum three">
                                         <div><span class="lbl">รายรับทั้งปี</span><b class="num">{baht(incomeYear / 100)}</b></div>
                                         <div><span class="lbl">ใช้ไปทั้งปี</span><b class="num">{baht(total / 100)}</b></div>
-                                        <div class="keep"><span class="lbl">{incomeYear >= total ? "เหลือเก็บ" : "ใช้เกิน"}</span><b class="num">{baht(Math.abs(incomeYear - total) / 100)}</b></div>
+                                        <div class="keep"><span class="lbl">{keepYear >= 0 ? "เหลือเก็บ" : "ใช้เกิน"}</span><b class="num">{baht(Math.abs(keepYear) / 100)}</b></div>
                                     </div>
-                                    <p class="lbl sc-hint">แถบ = ใช้ไปกี่ % ของรายรับเดือนนั้น เต็มแถบ = ใช้หมด</p>
+                                    <p class="lbl sc-hint">แถบ = ใช้ไปกี่ % ของรายรับเดือนนั้น เต็มแถบ = ใช้หมด{someMissing && <> &middot; {keepYear >= 0 ? "เหลือเก็บ" : "ใช้เกิน"}นับเฉพาะ {withInc.length} เดือนที่กรอกรายรับ</>}</p>
                                 </>
                             ) : (
                                 <div class="sc-sum">

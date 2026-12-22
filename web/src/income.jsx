@@ -1,7 +1,9 @@
 // หน้ารายรับของเดือน (แตะชิป "รายรับ" ในกล่องน้ำเงินหน้าแรก): สรุป, งบแนะนำ, รายการรายรับ
+import { useState, useEffect } from "preact/hooks";
 import { Icon } from "./icons.jsx";
 import { Sheet } from "./ui.jsx";
 import { baht, monthLabel } from "./model.js";
+import { loadWalletTemplates } from "./data.js";
 import { INCOME_KINDS } from "../../lib/income-kinds.mjs";
 
 export const INCOME_ICON = { salary: "building", bonus: "gift", side: "bag", other: "wallet" };
@@ -11,8 +13,15 @@ const dm = (d) => `${Number(String(d).slice(8, 10))} ${monthLabel(String(d).slic
  * inc = buildIncomeModel · suggestSat = งบแนะนำ (เฉพาะเดือนปัจจุบัน ไม่มี = ไม่แสดงกล่องงบ)
  * onUseBudget(totalBaht) · onSaveGoal() = เปิดหน้าเก็บเข้าเป้า (ไม่มี = ไม่มีเป้า ซ่อนปุ่ม)
  */
-export function IncomeSheet({ inc, suggestSat = null, budgetSat = 0, onUseBudget = null, onSaveGoal = null, onEdit, onAdd, onClose }) {
-    const savingSat = Math.max(0, inc.budgetSat - (suggestSat || 0));
+export function IncomeSheet({ inc, suggestSat = null, savingSat = 0, budgetSat = 0, onUseBudget = null, onSaveGoal = null, onEdit, onAdd, onClose }) {
+    // แม่แบบที่ยังทำงานอยู่: หยุดแล้วไม่ขึ้นป้าย "ทุกเดือน" (โหลดไม่ได้ = ใช้ป้ายตามรายการ)
+    const [active, setActive] = useState(null);
+    useEffect(() => {
+        let on = true;
+        if (inc.items.some((x) => x.tplId)) loadWalletTemplates().then((l) => on && setActive(new Set(l.map((t) => t.id)))).catch(() => {});
+        return () => { on = false; };
+    }, [inc]);
+    const items = inc.items.map((x) => (active && !active.has(x.tplId) ? { ...x, tplId: "" } : x));
     const showBudget = suggestSat !== null && inc.budgetSat > 0 && onUseBudget;
     return (
         <Sheet title={`รายรับ ${monthLabel(inc.month)}`} onClose={onClose} class="inc-sheet">
@@ -25,7 +34,7 @@ export function IncomeSheet({ inc, suggestSat = null, budgetSat = 0, onUseBudget
                     <div class="inc-line"><span>รายรับ{inc.bonusSat > 0 ? " (ไม่รวมโบนัส)" : ""}</span><b class="num rcv">+{baht(inc.budgetSat / 100)}</b></div>
                     {savingSat > 0 && <div class="inc-line"><span>ตั้งใจเก็บเข้าเป้า</span><b class="num mute">−{baht(savingSat / 100)}</b></div>}
                     <div class="inc-line inc-total">
-                        <span><small class="mute">งบแนะนำ</small><b class="num">{baht(suggestSat / 100)}</b></span>
+                        <span><small class="mute">งบแนะนำ (ปัดลงหลักร้อย)</small><b class="num">{baht(suggestSat / 100)}</b></span>
                         {suggestSat > 0 && suggestSat !== budgetSat
                             ? <button type="button" class="btn sm" onClick={() => onUseBudget(suggestSat / 100)}>ใช้เป็นงบเดือนนี้</button>
                             : suggestSat > 0 && <span class="lbl">ตั้งเป็นงบอยู่แล้ว</span>}
@@ -36,7 +45,7 @@ export function IncomeSheet({ inc, suggestSat = null, budgetSat = 0, onUseBudget
                 <p class="empty">ยังไม่มีรายรับเดือนนี้ ใส่เงินเดือนไว้ จะรู้ว่าเหลือใช้เท่าไรและได้งบแนะนำ</p>
             ) : (
                 <ul class="plain inc-list">
-                    {inc.items.map((x) => (
+                    {items.map((x) => (
                         <li class="row" key={x.id}>
                             <button type="button" class="inc-row" onClick={() => onEdit(x)} aria-label={`แก้ไข ${x.desc}`}>
                                 <span class="ico"><Icon name={INCOME_ICON[x.kind] || "wallet"} /></span>
