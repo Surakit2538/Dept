@@ -7,7 +7,7 @@ rules_version = '2';
 //   ในบัตรมี mid (รหัสสมาชิก) และ member (ชื่อในกลุ่ม ตัวใหญ่ ช่องว่างเดียว)
 // - สิทธิ์ตรงกับที่หน้าเว็บทำอยู่:
 //     ทุกคน     อ่านข้อมูลกลุ่ม, เพิ่มบิล (เลือกคนจ่ายได้), แก้ชื่อจริง/พร้อมเพย์ของตัวเอง
-//     คนจ่ายบิล แก้ชื่อ/หมวดของบิลตัวเอง, ลบบิลตัวเอง, หยุดบิลรายเดือนของตัวเอง, แก้ชื่อ/หมวด/วันที่ของบิลรายเดือนตัวเอง (ยอดแก้ไม่ได้ เพราะแบ่งส่วนคนหารไว้แล้ว)
+//     คนจ่าย/คนบันทึกบิล แก้ชื่อ/หมวดของบิลตัวเอง (ยอด คนหาร ลบ ผ่านเซิร์ฟเวอร์ action bill-edit / bill-delete), คนจ่ายหยุดบิลรายเดือนของตัวเอง, แก้ชื่อ/หมวด/วันที่ของบิลรายเดือนตัวเอง (ยอดแก้ไม่ได้ เพราะแบ่งส่วนคนหารไว้แล้ว)
 //     ผู้ดูแล    ทำได้ทุกอย่าง เพิ่ม/แก้/ลบสมาชิก, ยืนยัน/ย้ายเดือน/ลบประวัติเคลียร์เงิน, ลบข้อมูลทั้งเดือน
 //   ผู้ดูแลดูจากเอกสารสมาชิกปัจจุบัน (role หรือ LINE ของผู้ดูแลหลัก) จึงมีผลทันทีที่ตั้ง/ถอดผู้ดูแล
 // - คอลเลกชันที่ไม่ได้ระบุ (wallet_entries, wallet_plan, personal_expenses, device_tokens, pending_slips, user_sessions, reminder_logs ฯลฯ)
@@ -70,12 +70,6 @@ service cloud.firestore {
         request.resource.data.get('every', 1) in [1, 3, 6, 12] &&
         request.resource.data.get('startMonth', 1) is int && request.resource.data.get('startMonth', 1) >= 1 && request.resource.data.get('startMonth', 1) <= 12;
     }
-    // คนหารในบิล: เป็นแผนที่ชื่อ -> ยอด 1-40 คน (ผลรวมเท่ายอดบิล เว็บตรวจก่อนส่ง)
-    // ป้าย people ต้องมีทุกคนในคนหาร และเกินได้แค่คนจ่าย 1 คน (กันซ่อนบิลจากคนที่ต้องจ่าย หรือเพิ่มคนนอกให้เห็น)
-    function okSplits() {
-      return request.resource.data.get('splits', null) is map && request.resource.data.splits.size() > 0 && request.resource.data.splits.size() <= 40 &&
-        request.resource.data.people.hasAll(request.resource.data.splits.keys()) && request.resource.data.people.size() <= request.resource.data.splits.size() + 1;
-    }
     function onlyChanged(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -90,10 +84,14 @@ service cloud.firestore {
     }
     match /transactions/{id} {
       allow read: if canSee();
-      allow create: if isMember() && okPeople() && (openMonth(request.resource.data.get('date', '')) || isSuperAdmin());
-      // คนจ่าย: แก้ชื่อ/หมวดได้เสมอ แก้คนหาร (splits + ป้าย people, ลบรายการสินค้า receipt ที่ไม่ตรงแล้ว) ได้เฉพาะเดือนที่เปิด ยอด คนจ่าย วันที่ แก้ไม่ได้
-      allow update: if isMember() && ((isMe(resource.data.get('payer', '')) && (onlyChanged(['desc', 'icon']) || (onlyChanged(['desc', 'icon', 'splits', 'people', 'receipt']) && openMonth(resource.data.get('date', '')) && okPeople() && okSplits()))) || (isAdmin() && (onlyChanged(['desc', 'icon']) || (openMonth(resource.data.get('date', '')) && openMonth(request.resource.data.get('date', '')))) ) || isSuperAdmin());
-      allow delete: if isMember() && (((isMe(resource.data.get('payer', '')) || isAdmin()) && openMonth(resource.data.get('date', ''))) || isSuperAdmin());
+      // createdBy = คนบันทึก ใส่ชื่อคนอื่นแทนไม่ได้ (คนบันทึกแก้บิลได้) · edits = ประวัติการแก้ เซิร์ฟเวอร์เขียนเท่านั้น
+      allow create: if isMember() && okPeople() && (openMonth(request.resource.data.get('date', '')) || isSuperAdmin()) &&
+        request.resource.data.get('createdBy', request.auth.token.member) == request.auth.token.member && !('edits' in request.resource.data);
+      // คนบันทึก/คนจ่าย: จากเบราว์เซอร์แก้ได้แค่ชื่อ/หมวด · ยอด วันที่ คนจ่าย คนหาร และการลบ ต้องผ่านเซิร์ฟเวอร์ (lib/bill-edit.mjs)
+      // เพราะต้องเช็กก่อนว่ามีคนในบิลโอนเงินของเดือนนั้นแล้วหรือยัง ซึ่งกฎตรวจเองไม่ได้
+      allow update: if isMember() && (((isMe(resource.data.get('payer', '')) || isMe(resource.data.get('createdBy', ''))) && onlyChanged(['desc', 'icon'])) || isSuperAdmin());
+      // ผู้ดูแลยังลบได้ เพราะเครื่องมือ "ลบข้อมูลทั้งเดือน" ลบจากเบราว์เซอร์
+      allow delete: if isMember() && ((isAdmin() && openMonth(resource.data.get('date', ''))) || isSuperAdmin());
     }
     match /settlements/{id} {
       allow read: if canSee();

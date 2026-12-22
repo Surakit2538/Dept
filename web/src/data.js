@@ -1,7 +1,7 @@
 // การเชื่อมต่อ: LINE (LIFF), Firestore (เฉพาะคอลเลกชันข้อมูลกลุ่มที่กฎอนุญาต ต้องถือบัตรผ่านสมาชิก) และ API ของเรา (กระเป๋า)
 import { initializeApp } from "firebase/app";
 import {
-    initializeFirestore, collection, query, where, doc, limit, FieldPath, deleteField,
+    initializeFirestore, collection, query, where, doc, limit, FieldPath,
     getDocs as fsGetDocs, getDoc as fsGetDoc, onSnapshot as fsOnSnapshot, updateDoc as fsUpdateDoc, deleteDoc as fsDeleteDoc, addDoc as fsAddDoc, writeBatch as fsWriteBatch
 } from "firebase/firestore";
 import { getAuth, signInWithCustomToken, signOut } from "firebase/auth";
@@ -796,33 +796,16 @@ export async function updateBillFields(id, fields) {
     await updateDoc(doc(db, "transactions", String(id)), allowed);
 }
 
-/**
- * แก้คนหาร/วิธีหารของบิล (ยอด คนจ่าย วันที่ คงเดิม) เขียน splits + ป้าย people ใหม่
- * บิลผ่อน: แก้ทุกงวดในกลุ่มที่ยังอยู่ในเดือนที่เปิด (งวดละยอดของงวดนั้น) งวดเดือนที่ปิดแล้วไม่แตะ
- * @param bill {id, date, payer, amount, type, groupId} · splitsFor(amount) คืน splits ของยอดนั้น
- * @returns {Promise<string[]>} เดือนที่เปลี่ยน
- */
-export async function updateBillSplits(bill, splitsFor) {
-    const sup = Boolean((readPrivacy() || {}).super);
-    if (!sup && isClosedMonth(bill.date, Date.now())) throw new Error(closedMonthMessage(bill.date));
-    let rows = [{ id: String(bill.id), date: bill.date, amount: Number(bill.amount), payer: bill.payer }];
-    if (bill.type === "installment" && bill.groupId) {
-        const snap = await getDocs(query(collection(db, "transactions"), ...mineTx(), where("groupId", "==", String(bill.groupId))));
-        const more = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-            .filter((t) => t.id !== String(bill.id) && (sup || !isClosedMonth(t.date, Date.now())))
-            .map((t) => ({ id: t.id, date: t.date, amount: Number(t.amount), payer: t.payer }));
-        rows = rows.concat(more);
-    }
-    const batch = writeBatch(db);
-    for (const r of rows) {
-        const splits = splitsFor(r.amount);
-        // รายการสินค้า (หารตามรายการ) ไม่ตรงกับคนหารใหม่แล้ว จึงเอาออก เหลือยอดต่อคน
-        batch.update(doc(db, "transactions", r.id), { splits, people: withPeople("transactions", { payer: r.payer, splits }).people, receipt: deleteField() });
-    }
-    await batch.commit();
-    const months = [...new Set(rows.map((r) => String(r.date).slice(0, 7)))];
-    months.forEach((m) => invalidateMonth(m));
-    return months;
+/** ล็อกอยู่ไหม { closed, locked, paid: [{ name, at }], isSuper } (เซิร์ฟเวอร์ดูการโอนของคนในบิลให้ กติกาอยู่ lib/bill-edit.mjs) */
+export function loadBillLock(id) {
+    return api("/api/shortcut-transaction", { action: "bill-lock", id: String(id) });
+}
+
+/** แก้บิลผ่านเซิร์ฟเวอร์ fields = { desc, icon, amount, date, payer, splits, mode, confirm } คืน { message, months } */
+export async function editBill(id, fields) {
+    const r = await api("/api/shortcut-transaction", { action: "bill-edit", id: String(id), ...fields });
+    (r.months || []).forEach((m) => invalidateMonth(m));
+    return r;
 }
 
 /** ---------- จัดการสมาชิก (แอดมิน) ---------- */
@@ -909,19 +892,21 @@ export async function clearMonthData(month) {
     return { bills: refs.size, settlements: st.docs.length };
 }
 
-export async function deleteBill(id) {
-    await deleteDoc(doc(db, "transactions", String(id)));
+/** ลบบิล (เซิร์ฟเวอร์ตรวจล็อก) คืน { deleted, locked, denied, needConfirm, message } ผู้ดูแลหลักลบบิลที่ล็อกต้องส่ง confirm */
+export async function deleteBills(ids, confirm = false) {
+    const out = { deleted: 0, locked: 0, denied: 0 };
+    for (let i = 0; i < ids.length; i += 100) {
+        const r = await api("/api/shortcut-transaction", { action: "bill-delete", ids: ids.slice(i, i + 100), confirm });
+        for (const k of Object.keys(out)) out[k] += Number(r[k]) || 0;
+        out.needConfirm = r.needConfirm;
+        out.message = r.message;
+    }
+    return out;
 }
 
 /** เปลี่ยนหมวดของหลายบิลพร้อมกัน (ไม่แก้ยอดและคนหาร) */
 export async function updateBillIcons(ids, icon) {
     for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map((id) => updateBillFields(id, { icon })));
-    return ids.length;
-}
-
-/** ลบหลายบิลพร้อมกัน */
-export async function deleteBills(ids) {
-    for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map((id) => deleteBill(id)));
     return ids.length;
 }
 

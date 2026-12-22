@@ -3,11 +3,11 @@
 import { useState, useEffect } from "preact/hooks";
 import { Icon, iconFor, ItemIcon } from "../icons.jsx";
 import { SectionTitle, DeleteButton, Lazy, Collapsible, DateTile, PayerAv as Payer, PayFlow as Flow } from "../ui.jsx";
-import { baht, monthShort, guessBillIcon, freqLabel } from "../model.js";
+import { baht, monthShort, guessBillIcon, freqLabel, canEditBill } from "../model.js";
 import { YearBars, MonthStrip } from "../freq.jsx";
 import { PayTag, PayBadge, payKeyFor, payInfo } from "../payfrom.jsx";
 import {
-    deleteBill, deleteBills, updateBillIcons, loadTemplates, stopTemplate,
+    deleteBills, updateBillIcons, loadTemplates, stopTemplate,
     deleteWalletEntry, deleteWalletEntries, loadWalletTemplates, stopWalletTemplate, categorizeWalletEntries, confirmWalletEntries
 } from "../data.js";
 import { SelectRow, BulkBar } from "../bulk.jsx";
@@ -36,7 +36,7 @@ function RowBody({ lead, title, value, tone = "", sub, badge = null, actions = n
     );
 }
 
-function BillRow({ b, pictures = {}, cards = [], canEdit, canDelete = canEdit, onDeleted, onError, onEdit, onView, selecting, picked, onToggle }) {
+function BillRow({ b, pictures = {}, cards = [], canEdit, canDelete = canEdit, onDeleted, onError, onEdit, onView, onHistory, onLocked, selecting, picked, onToggle }) {
     const monthly = b.type === "subscription";
     const name = b.desc || "ไม่ระบุ";
     const has = b.myShareSat > 0;
@@ -52,11 +52,12 @@ function BillRow({ b, pictures = {}, cards = [], canEdit, canDelete = canEdit, o
     if (selecting) return <li class={`row ${cls} dim`} aria-disabled="true"><RowBody lead={lead} title={title} value={value} tone={tone} sub={sub} badge={badge} monthly={monthly} /></li>;
     return (
         <li class={`row ${cls}`}>
-            <RowBody lead={lead} title={title} value={value} tone={tone} sub={sub} badge={badge} monthly={monthly} actions={canEdit || b.receipt ? (
+            <RowBody lead={lead} title={title} value={value} tone={tone} sub={sub} badge={badge} monthly={monthly} actions={canEdit || b.receipt || b.edits.length ? (
                 <>
                     {b.receipt && <button type="button" class="icon-btn" aria-label={`ดูรายการ ${name}`} onClick={() => onView(b)}><Icon name="list" size={16} /></button>}
+                    {b.edits.length > 0 && <button type="button" class="icon-btn" aria-label={`ประวัติการแก้ไข ${name}`} onClick={() => onHistory(b)}><Icon name="history" size={16} /></button>}
                     {canEdit && <button type="button" class="icon-btn" aria-label={`แก้ไข ${name}`} onClick={() => onEdit(b)}><Icon name="pencil" size={16} /></button>}
-                    {canEdit && canDelete && <DeleteButton label={name} onConfirm={async () => { try { await deleteBill(b.id); onDeleted(); } catch (e) { onError(e.message); } }} />}
+                    {canEdit && canDelete && <DeleteButton label={name} onConfirm={async () => { try { const r = await deleteBills([b.id]); if (r.needConfirm) onLocked({ bill: b, reason: r.message }); else onDeleted(); } catch (e) { onError(e.message); } }} />}
                 </>
             ) : null} />
         </li>
@@ -226,7 +227,7 @@ function groupByDay(list) {
     return out;
 }
 
-export function ListPage({ bills, wallet, month = "", today = "", search, onSearch, me, isAdmin, isSuper = false, openFrom = "", privateMode = false, cards = [], onChanged, onError, onInfo = () => {}, onSplit = null, version = 0, openEdit = null, pictures = {}, members = [] }) {
+export function ListPage({ bills, wallet, month = "", today = "", search, onSearch, me, isAdmin, isSuper = false, openFrom = "", privateMode = false, cards = [], onChanged, onError, onInfo = () => {}, onSplit = null, version = 0, openEdit = null, pictures = {}, members = [], billApi = {} }) {
     const [filter, setFilter] = useState("all");
     const [mineOnly, setMineOnly] = useState(false);
     const [pay, setPay] = useState(""); // กรองตามบัญชี/บัตร (เฉพาะตัวกรอง ส่วนตัว)
@@ -234,13 +235,16 @@ export function ListPage({ bills, wallet, month = "", today = "", search, onSear
     const isMonthly = (it) => it.type === "expense" && mineTpls.some((t) => String(t.desc) === String(it.desc) && Math.abs(Number(t.amount) - Number(it.amount)) < 0.005);
     const [editingBill, setEditingBill] = useState(null);
     const [viewingBill, setViewingBill] = useState(null);
+    const [historyBill, setHistoryBill] = useState(null);
+    const [lockedDel, setLockedDel] = useState(null); // { bill, reason } ผู้ดูแลหลักลบบิลที่ล็อก
     const [editingWallet, setEditingWallet] = useState(null);
     const [selecting, setSelecting] = useState(false);
     const [picked, setPicked] = useState([]);
     // เปิดหน้าแก้ไขจากลิงก์ในแจ้งเตือน (#edit=รหัส)
     useEffect(() => { if (openEdit) setEditingWallet(openEdit); }, [openEdit]);
 
-    const canEdit = (b) => isAdmin || b.payer.trim().toUpperCase() === me;
+    // คนบันทึก คนจ่าย หรือผู้ดูแลหลัก (เซิร์ฟเวอร์ตรวจซ้ำ + เช็กว่ามีคนโอนแล้วหรือยัง)
+    const canEdit = (b) => canEditBill(b, me, isSuper);
     // เดือนที่ปิดยอดแล้ว: แก้ชื่อ/หมวดได้ แต่ลบไม่ได้ (ยกเว้นผู้ดูแลหลัก)
     const locked = (b) => !isSuper && Boolean(openFrom) && String(b.date || "") < openFrom;
     const canDelete = (b) => canEdit(b) && !locked(b);
@@ -260,10 +264,10 @@ export function ListPage({ bills, wallet, month = "", today = "", search, onSear
     async function bulkDelete() {
         try {
             const parts = [];
-            const lockedIds = billIds.filter((id) => { const it = items.find((x) => x.key === "b:" + id); return it && locked(it.b); });
-            const delIds = billIds.filter((id) => !lockedIds.includes(id));
-            if (delIds.length) parts.push(`${await deleteBills(delIds)} บิล`);
-            if (lockedIds.length) parts.push(`ข้าม ${lockedIds.length} บิลของเดือนที่ปิดยอดแล้ว`);
+            if (billIds.length) {
+                const r = await deleteBills(billIds);
+                parts.push(`${r.deleted} บิล${r.locked ? ` (ข้าม ${r.locked} บิลที่ล็อกแล้ว)` : ""}`);
+            }
             if (walletIds.length) {
                 const r = await deleteWalletEntries(walletIds);
                 parts.push(`${r.deleted} รายการ${r.failed ? ` (ลบไม่ได้ ${r.failed})` : ""}`);
@@ -329,16 +333,18 @@ export function ListPage({ bills, wallet, month = "", today = "", search, onSear
                             <h3 class="day-h">{dayLabel(d)}</h3>
                             <ul class="plain">
                                 {list.map((x) => x.kind === "bill"
-                                    ? <BillRow key={x.key} b={x.b} pictures={pictures} cards={cards} canEdit={canEdit(x.b)} canDelete={canDelete(x.b)} onDeleted={onChanged} onError={onError} onEdit={setEditingBill} onView={setViewingBill} selecting={selecting} picked={live.includes(x.key)} onToggle={() => toggle(x.key)} />
+                                    ? <BillRow key={x.key} b={x.b} pictures={pictures} cards={cards} canEdit={canEdit(x.b)} canDelete={canDelete(x.b)} onDeleted={onChanged} onError={onError} onEdit={setEditingBill} onView={setViewingBill} onHistory={setHistoryBill} onLocked={setLockedDel} selecting={selecting} picked={live.includes(x.key)} onToggle={() => toggle(x.key)} />
                                     : <WalletRow key={x.key} it={x.it} me={me} pictures={pictures} cards={cards} monthly={isMonthly(x.it)} onDeleted={onChanged} onError={onError} onEdit={setEditingWallet} selecting={selecting} picked={live.includes(x.key)} onToggle={() => toggle(x.key)} />)}
                             </ul>
                         </div>
                     ))}
-                {selecting && <BulkBar count={live.length} total={selectable.length} onAll={() => setPicked(selectable)} onNone={() => setPicked([])} onCategory={bulkCategory} onDelete={bulkDelete} note="เปลี่ยนเฉพาะหมวด ไม่แก้ยอดและคนหาร รายรับไม่มีหมวด บิลที่เลือกได้คือบิลที่คุณจ่ายเอง (แอดมินเลือกได้ทุกบิล)" />}
+                {selecting && <BulkBar count={live.length} total={selectable.length} onAll={() => setPicked(selectable)} onNone={() => setPicked([])} onCategory={bulkCategory} onDelete={bulkDelete} note="เปลี่ยนเฉพาะหมวด ไม่แก้ยอดและคนหาร รายรับไม่มีหมวด บิลที่เลือกได้คือบิลที่คุณบันทึกหรือจ่าย (ผู้ดูแลหลักเลือกได้ทุกบิล)" />}
             </section>
             <Recurring me={me} isAdmin={isAdmin} version={version} onError={onError} onMine={setMineTpls} pictures={pictures} />
             {viewingBill && <Lazy load={() => import("../itemsplit.jsx")} name="ReceiptBillSheet" bill={viewingBill} me={me} onClose={() => setViewingBill(null)} />}
-            {editingBill && <Lazy load={() => import("../editbill.jsx")} name="EditBillSheet" bill={editingBill} members={members} me={me} locked={locked(editingBill)} onClose={() => setEditingBill(null)} onSaved={(msg) => { onChanged(); if (msg) onInfo(msg); }} />}
+            {editingBill && <Lazy load={() => import("../editbill.jsx")} name="EditBillSheet" bill={editingBill} members={members} me={me} {...billApi} onClose={() => setEditingBill(null)} onSaved={(msg, months) => { onChanged(months); if (msg) onInfo(msg); }} />}
+            {historyBill && <Lazy load={() => import("../editbill.jsx")} name="BillHistorySheet" bill={historyBill} me={me} onClose={() => setHistoryBill(null)} />}
+            {lockedDel && <Lazy load={() => import("../editbill.jsx")} name="LockedDeleteSheet" {...lockedDel} onClose={() => setLockedDel(null)} onDone={() => { onChanged(); onInfo("ลบบิลแล้ว"); }} />}
             {editingWallet && <Lazy load={() => import("../editbill.jsx")} name="EditWalletSheet" item={editingWallet} cards={cards} onClose={() => setEditingWallet(null)} onSaved={() => onChanged()} onSplit={onSplit ? (it) => { setEditingWallet(null); onSplit(it); } : null} />}
         </div>
     );

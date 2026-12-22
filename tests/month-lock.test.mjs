@@ -104,5 +104,5 @@ test("เว็บและกฎ: ปฏิทินบิลเลือกเ
     assert.match(read("web/src/data.js"), /isClosedMonth\(d\.date, Date\.now\(\)\)/);
     const rules = read("firestore.rules");
     assert.match(rules, /function monthStart\(\)/);
-    assert.match(rules, /allow create: if isMember\(\) && okPeople\(\) && \(openMonth\(request\.resource\.data\.get\('date', ''\)\) \|\| isSuperAdmin\(\)\);/);
+    assert.match(rules, /allow create: if isMember\(\) && okPeople\(\) && \(openMonth\(request\.resource\.data\.get\('date', ''\)\) \|\| isSuperAdmin\(\)\) &&/);
 });

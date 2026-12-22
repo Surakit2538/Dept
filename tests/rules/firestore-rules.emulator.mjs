@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, limit, FieldPath, writeBatch, deleteField } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, limit, FieldPath, writeBatch } from "firebase/firestore";
 
 const env = await initializeTestEnvironment({
     projectId: "demo-dept",
@@ -91,25 +91,21 @@ await t("สมาชิก: เพิ่มหรือลบสมาชิก
     await assertFails(addDoc(collection(db, "members"), { name: "NEW", role: "member" }));
     await assertFails(deleteDoc(doc(db, "members/ben")));
 });
-await t("คนจ่ายบิล: แก้ชื่อ/หมวดได้ ลบได้ แต่แก้ยอดไม่ได้", async () => {
+await t("คนจ่ายบิล: แก้ชื่อ/หมวดได้ แต่ยอด คนจ่าย วันที่ คนหาร ประวัติ และการลบ ต้องผ่านเซิร์ฟเวอร์", async () => {
     const db = as("care", "CARE");
-    await assertSucceeds(updateDoc(doc(db, "transactions/t_care"), { desc: "ข้าวมันไก่", icon: "fa-utensils" }));
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { amount: 1 }));
-    await assertSucceeds(deleteDoc(doc(db, "transactions/t_care")));
+    const ref = doc(db, "transactions/t_care");
+    await assertSucceeds(updateDoc(ref, { desc: "ข้าวมันไก่", icon: "fa-utensils" }));
+    for (const x of [{ amount: 1 }, { payer: "BEN" }, { date: `${CUR}-03` }, { splits: { CARE: 100, BEN: 200 } }, { edits: [] }, { createdBy: "CARE" }, { people: ["CARE"] }]) await assertFails(updateDoc(ref, x), JSON.stringify(x));
+    await assertFails(deleteDoc(ref));
 });
-await t("คนจ่ายบิล: แก้คนหารเดือนนี้ได้ (splits + people) แต่แก้ยอด/คนจ่าย/วันที่พร้อมกันไม่ได้", async () => {
+await t("คนบันทึกที่ไม่ใช่คนจ่าย: แก้ชื่อ/หมวดได้ / เพิ่มบิลโดยปลอมชื่อคนบันทึกหรือใส่ประวัติเองไม่ได้", async () => {
     const db = as("care", "CARE");
-    await assertSucceeds(updateDoc(doc(db, "transactions/t_care"), { splits: { CARE: 100, BEN: 100, "T H A 🍀": 100 }, people: ["BEN", "CARE", "T H A 🍀"] }));
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { splits: { CARE: 1 }, people: ["CARE"], amount: 1 }), "แก้ยอดไม่ได้");
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { splits: { BEN: 300 }, people: ["BEN"], payer: "BEN" }), "เปลี่ยนคนจ่ายไม่ได้");
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { splits: {}, people: ["CARE"] }), "คนหารว่างไม่ได้");
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { splits: { CARE: 300 }, people: [] }), "ป้ายว่างไม่ได้");
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { splits: { CARE: 150, BEN: 150 }, people: ["CARE"] }), "ซ่อนบิลจากคนหารไม่ได้");
-    await assertFails(updateDoc(doc(db, "transactions/t_care"), { splits: { CARE: 300 }, people: ["BEN", "CARE", "GAME"] }), "เพิ่มคนนอกในป้ายไม่ได้");
-    await assertSucceeds(updateDoc(doc(db, "transactions/t_care"), { splits: { BEN: 300 }, people: ["BEN", "CARE"] }), "จ่ายแทนเพื่อน (คนจ่ายอยู่ในป้ายแต่ไม่อยู่ในคนหาร)");
-    await assertSucceeds(updateDoc(doc(db, "transactions/t_care"), { splits: { CARE: 150, BEN: 150 }, people: ["BEN", "CARE"], receipt: deleteField() }), "แก้คนหารพร้อมลบรายการสินค้าเดิม");
-    await assertFails(updateDoc(doc(as("ben", "BEN"), "transactions/t_care"), { splits: { BEN: 300 }, people: ["BEN", "CARE"] }), "คนหารที่ไม่ได้จ่ายแก้ไม่ได้");
-    await assertSucceeds(updateDoc(doc(as("admin1", "GAME"), "transactions/t_care"), { splits: { CARE: 150, BEN: 150 }, people: ["BEN", "CARE"] }), "ผู้ดูแลแก้ได้");
+    const bill = { payer: "BEN", amount: 100, date: `${CUR}-05`, splits: { CARE: 50, BEN: 50 }, people: ["BEN", "CARE"] };
+    const made = await assertSucceeds(addDoc(collection(db, "transactions"), { ...bill, createdBy: "CARE" }));
+    await assertSucceeds(updateDoc(doc(db, "transactions/" + made.id), { desc: "x" }));
+    await assertFails(updateDoc(doc(db, "transactions/" + made.id), { amount: 1 }));
+    await assertFails(addDoc(collection(db, "transactions"), { ...bill, createdBy: "BEN" }));
+    await assertFails(addDoc(collection(db, "transactions"), { ...bill, edits: [{ by: "BEN", text: "x", at: 1 }] }));
 });
 await t("คนที่ไม่ได้จ่าย (แม้อยู่ในคนหาร): แก้หรือลบบิลไม่ได้", async () => {
     const db = as("ben", "BEN");
@@ -119,7 +115,6 @@ await t("คนที่ไม่ได้จ่าย (แม้อยู่ใ
 await t("ชื่อมีช่องว่าง/emoji (คนจ่ายเขียนช่องว่างซ้ำในบิล): ยังเป็นเจ้าของบิลตัวเอง", async () => {
     const db = as("tha", "T H A 🍀");
     await assertSucceeds(updateDoc(doc(db, "transactions/t_tha"), { icon: "fa-utensils" }));
-    await assertSucceeds(deleteDoc(doc(db, "transactions/t_tha")));
 });
 await t("ใส่ชื่อในบัตรปลอมไม่ช่วย ถ้า mid ไม่ใช่ผู้ดูแล (ผู้ดูแลดูจากเอกสารสมาชิก)", async () => {
     const db = env.authenticatedContext("m_ben", { mid: "ben", member: "BEN", admin: true }).firestore();
@@ -162,11 +157,12 @@ await t("ข้อมูลส่วนตัว (กระเป๋า ฯล�
 });
 
 // ---------- ผู้ดูแล ----------
-await t("ผู้ดูแล (role): จัดการสมาชิก, แก้/ลบบิลคนอื่น, ยืนยัน/ย้ายเดือน/ลบประวัติเคลียร์เงิน, หยุดบิลรายเดือนคนอื่น", async () => {
+await t("ผู้ดูแล (role): จัดการสมาชิก, ลบบิลคนอื่น (เครื่องมือลบทั้งเดือน), ยืนยัน/ย้ายเดือน/ลบประวัติเคลียร์เงิน, หยุดบิลรายเดือนคนอื่น", async () => {
     const db = as("admin1", "GAME");
     await assertSucceeds(addDoc(collection(db, "members"), { name: "NEW", createdAt: new Date().toISOString(), quickAdded: true, role: "member" }));
     await assertSucceeds(updateDoc(doc(db, "members/ben"), { realName: "เบน", promptpay: "0833333333", role: "admin", realNameUpdatedAt: new Date(), promptpayUpdatedAt: new Date() }));
-    await assertSucceeds(updateDoc(doc(db, "transactions/t_care"), { desc: "แก้โดยผู้ดูแล" }));
+    await assertFails(updateDoc(doc(db, "transactions/t_care"), { desc: "แก้โดยผู้ดูแล" }), "แก้บิลคนอื่นได้เฉพาะผู้ดูแลหลัก");
+    await assertSucceeds(updateDoc(doc(as("boss", "BOSS"), "transactions/t_care"), { desc: "แก้โดยผู้ดูแลหลัก", amount: 200 }));
     await assertSucceeds(addDoc(collection(db, "settlements"), { status: "verified", from: "BEN", to: "CARE", amount: 150, month: `${CUR}`, verifiedByAdmin: true, people: ["BEN", "CARE"] }));
     await assertFails(addDoc(collection(db, "settlements"), { status: "verified", from: "BEN", to: "CARE", amount: 1, month: `${CUR}` }));
     await assertSucceeds(updateDoc(doc(db, "settlements/s1"), { month: "2026-10" }));
@@ -247,7 +243,7 @@ await t("ซ่อนข้อมูล: คนจ่ายยังแก้ช
     const care = as("care", "CARE");
     await assertSucceeds(updateDoc(doc(care, "transactions/t_care"), { desc: "ข้าวเย็น" }));
     await assertFails(updateDoc(doc(care, "transactions/t_care"), { people: ["CARE"] }));
-    await assertSucceeds(deleteDoc(doc(care, "transactions/t_care")));
+    await assertFails(deleteDoc(doc(care, "transactions/t_care")));
 });
 await t("ซ่อนข้อมูล: เบราว์เซอร์อ่าน/แก้สวิตช์เองไม่ได้", async () => {
     await assertFails(getDoc(doc(as("boss", "BOSS"), "app_config/privacy")));
@@ -269,7 +265,7 @@ await t("ปิดเดือน: คนจ่าย/ผู้ดูแลล�
     await assertFails(deleteDoc(doc(as("care", "CARE"), "transactions/t_old")));
     await assertFails(deleteDoc(doc(as("admin1", "GAME"), "transactions/t_old")));
     await assertSucceeds(updateDoc(doc(as("care", "CARE"), "transactions/t_old"), { desc: "ข้าวเก่า" }));
-    await assertSucceeds(updateDoc(doc(as("admin1", "GAME"), "transactions/t_old"), { icon: "fa-mug-hot" }));
+    await assertFails(updateDoc(doc(as("admin1", "GAME"), "transactions/t_old"), { icon: "fa-mug-hot" }));
     await assertFails(updateDoc(doc(as("admin1", "GAME"), "transactions/t_old"), { amount: 1 }), "ผู้ดูแลแก้ยอดเดือนที่ปิดไม่ได้");
     await assertFails(updateDoc(doc(as("care", "CARE"), "transactions/t_old"), { splits: { CARE: 100 }, people: ["CARE"] }), "คนจ่ายแก้คนหารเดือนที่ปิดไม่ได้");
     await assertFails(updateDoc(doc(as("admin1", "GAME"), "transactions/t_old"), { splits: { CARE: 100 }, people: ["CARE"] }), "ผู้ดูแลแก้คนหารเดือนที่ปิดไม่ได้");

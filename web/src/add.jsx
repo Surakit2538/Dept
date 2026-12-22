@@ -229,7 +229,7 @@ function BillForm({ onBack, onClose, onSaved, saveBill, today, members, me, sugg
             // หารตามรายการ = บิลครั้งเดียวแบบกำหนดยอดเอง + เก็บรายการไว้ให้เพื่อนเปิดดู
             const calc = computeItemSplit({ items: rcpt.items, total: amount, payer });
             if (!calc.ok) { setErr(calc.error); return; }
-            r = buildBill({ amount, desc: desc || rcpt.store, payer, date, today, participants: calc.people, mode: "custom", custom: calc.splits, type: "normal", icon: fa, receipt: receiptForBill(rcpt), me, pay: payFields(myPay) });
+            r = buildBill({ amount, desc: desc || rcpt.store, payer, date, today, participants: calc.people, mode: "custom", custom: calc.splits, type: "normal", icon: fa, me, receipt: receiptForBill(rcpt), me, pay: payFields(myPay) });
         } else {
             r = buildBill({ amount, desc, payer, date, today, participants: chosen, mode, custom, type, installments, recurring, every, icon: fa, me, pay: payFields(myPay) });
         }

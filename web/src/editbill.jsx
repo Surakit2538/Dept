@@ -1,9 +1,9 @@
-// แก้ไขบิลที่บันทึกแล้ว: ชื่อรายการ หมวด และคนหาร/วิธีหาร (ยอด คนจ่าย วันที่ แก้ไม่ได้ ถ้าผิดให้ลบแล้วเพิ่มใหม่)
-import { useState } from "preact/hooks";
-import { Sheet } from "./ui.jsx";
+// แก้ไขบิลที่บันทึกแล้วได้ทุกช่อง ถ้ายังไม่มีคนในบิลโอนและเดือนยังไม่ปิด (กติกา lib/bill-edit.mjs เซิร์ฟเวอร์เป็นคนตัดสิน)
+import { useState, useEffect } from "preact/hooks";
+import { Sheet, Avatar, DatePickerField } from "./ui.jsx";
 import { Icon } from "./icons.jsx";
-import { BILL_ICONS, guessBillIcon, buildBill, equalSplit, buildSplitEdit, isEqualSplit, splitsForAmount, baht } from "./model.js";
-import { updateBillFields, updateBillSplits, updateWalletEntry, updateWalletTemplate, updateTemplate, confirmWalletEntries, stopWalletTemplate } from "./data.js";
+import { BILL_ICONS, guessBillIcon, buildBill, equalSplit, buildSplitEdit, isEqualSplit, editEffects, baht, monthShort } from "./model.js";
+import { loadBillLock, editBill, deleteBills, bangkokToday, updateWalletEntry, updateWalletTemplate, updateTemplate, confirmWalletEntries, stopWalletTemplate } from "./data.js";
 import { IncomeKindPicker } from "./income.jsx";
 import { incomeKindOf } from "../../lib/income-kinds.mjs";
 import { YearRing, FreqPicker } from "./freq.jsx";
@@ -14,66 +14,162 @@ import { CategoryPicker, faOf, keyOfFa, hasCategory } from "./cats.jsx";
 const upName = (n) => String(n || "").trim().replace(/\s+/g, " ").toUpperCase();
 const SPLIT_MODES = [{ key: "equal", label: "หารเท่ากัน" }, { key: "custom", label: "กำหนดยอดเอง" }];
 
-/** locked = บิลเดือนที่ปิดยอดแล้ว (และไม่ใช่ผู้ดูแลหลัก) แก้คนหารไม่ได้ · canSplit = คนจ่ายหรือผู้ดูแล */
-export function EditBillSheet({ bill, onClose, onSaved, members = [], me = "", locked = false }) {
+const dayTh = (d) => `${Number(d.slice(8, 10))} ${monthShort(d.slice(0, 7))} ${Number(d.slice(0, 4)) + 543}`;
+const stampTh = (ms) => { const d = new Date(Number(ms) + 7 * 3600 * 1000).toISOString(); return `${Number(d.slice(8, 10))} ${monthShort(d.slice(0, 7))} ${d.slice(11, 16)}`; };
+const money2 = (v) => baht(v, { decimals: Math.round(v * 100) % 100 ? 2 : 0 });
+
+/** ทำไมล็อก: บรรทัดเดียว (ชื่อคนโอนมีเฉพาะเมื่อผู้ใช้มีสิทธิ์เห็น) */
+function lockReason(lock) {
+    if (lock.closed) return "เดือนนี้ปิดยอดแล้ว ยอดที่เตือนไปแล้วจะได้ไม่เปลี่ยน";
+    const p = lock.paid.find((x) => x.name);
+    return p ? `${p.name} โอนเงินเดือนนี้มาแล้ว${p.at ? ` เมื่อ ${stampTh(p.at).slice(0, -6)}` : ""}` : "มีคนในบิลนี้โอนเงินเดือนนี้มาแล้ว";
+}
+const LockNote = ({ title, text, icon = "lock" }) => <div class="note-bar" role="status"><Icon name={icon} size={18} /><span class="t"><b>{title}</b><br />{text}</span></div>;
+
+/** loadLock/save เปลี่ยนได้เพื่อพรีวิว · lock0 = ค่าล็อกเริ่มต้น (เทสต์) */
+export function EditBillSheet({ bill, onClose, onSaved, members = [], me = "", loadLock = loadBillLock, save: send = editBill, lock0 = null }) {
     const grouped = bill.type === "installment";
     const cur = (BILL_ICONS.find((i) => i.fa === bill.icon) || BILL_ICONS[BILL_ICONS.length - 1]).key;
-    const amount = (Number(bill.amountSat) || 0) / 100;
+    const amount0 = (Number(bill.amountSat) || 0) / 100;
     const origSplits = bill.splits || {};
     const origNames = Object.keys(origSplits).map(upName);
-    const payer = upName(bill.payer);
+    const payer0 = upName(bill.payer);
     const meN = upName(me);
+    const [lock, setLock] = useState(lock0);
+    const [tries, setTries] = useState(0);
+    const [lockErr, setLockErr] = useState("");
     const [desc, setDesc] = useState(bill.desc || "");
     const [iconKey, setIconKey] = useState(cur);
+    const [amountText, setAmountText] = useState(String(amount0 || ""));
+    const [date, setDate] = useState(bill.date || "");
+    const [payer, setPayer] = useState(payer0);
+    const [allPayers, setAllPayers] = useState(false);
     const [people, setPeople] = useState(() => new Set(origNames));
-    const [mode, setMode] = useState(() => (isEqualSplit(origSplits, amount, payer) ? "equal" : "custom"));
+    const [mode, setMode] = useState(() => (isEqualSplit(origSplits, amount0, payer0) ? "equal" : "custom"));
     const [custom, setCustom] = useState(() => Object.fromEntries(Object.entries(origSplits).map(([k, v]) => [upName(k), String(v)])));
     const [more, setMore] = useState(false);
     const [find, setFind] = useState("");
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
+    const [review, setReview] = useState(null); // ผู้ดูแลหลักแก้บิลที่ล็อก: ค่าที่รอยืนยัน
 
+    useEffect(() => {
+        if (lock) return undefined;
+        let on = true;
+        setLockErr("");
+        loadLock(bill.id).then((l) => { if (on) setLock(l); }).catch((ex) => { if (on) setLockErr(ex.message || "เช็กบิลไม่สำเร็จ"); });
+        return () => { on = false; };
+    }, [tries]);
+
+    const today = bangkokToday();
+    const amount = Math.round(Number(amountText) * 100) / 100 || 0;
+    const canMoney = Boolean(lock) && (!lock.locked || lock.isSuper);
     // รายชื่อ: สมาชิกตอนนี้ + คนในบิลเดิม (เผื่อคนที่ออกจากกลุ่มไปแล้ว)
-    const all = [...new Set([...members.map(upName), ...origNames])].filter(Boolean);
+    const all = [...new Set([...members.map(upName), payer0, ...origNames])].filter(Boolean);
     const chosen = all.filter((m) => people.has(m));
-    const base = [...new Set([meN, payer, ...origNames])].filter((m) => all.includes(m));
+    const base = [...new Set([meN, payer0, ...origNames])].filter((m) => all.includes(m));
     const strip = [...base, ...chosen.filter((m) => !base.includes(m))];
     const others = all.filter((m) => !strip.includes(m) && (!find.trim() || m.toLowerCase().includes(find.trim().toLowerCase())));
+    const payers = allPayers ? all : [...new Set([payer, ...base])];
     const label = (m) => (m === meN ? "ฉัน" : m);
     const toggle = (m) => setPeople((c) => { const s = new Set(c); if (s.has(m)) s.delete(m); else s.add(m); return s; });
-    const preview = mode === "equal" && chosen.length ? buildSplitEdit({ amount, payer, participants: chosen, mode }) : null;
+    const preview = mode === "equal" && chosen.length && amount > 0 ? buildSplitEdit({ amount, payer, participants: chosen, mode }) : null;
     const customSum = chosen.reduce((a, p) => a + (Math.round(Number(custom[p]) * 100) || 0), 0);
 
-    async function save(e) {
+    async function submit(e) {
         e.preventDefault();
         setErr("");
         const fields = { icon: BILL_ICONS.find((i) => i.key === iconKey).fa };
         if (!grouped) fields.desc = desc.trim().slice(0, 100) || "ไม่ระบุ";
-        let next = null;
-        if (!locked) {
+        if (canMoney) {
             const r = buildSplitEdit({ amount, payer, participants: chosen, mode, custom });
-            if (!r.ok) { setErr(r.error); return; }
+            if (!r.ok) { setErr(amount > 0 ? r.error : "ใส่จำนวนเงินเป็นตัวเลขมากกว่า 0"); return; }
             const same = Object.keys(r.splits).length === origNames.length && Object.entries(origSplits).every(([k, v]) => Math.round(Number(r.splits[upName(k)]) * 100) === Math.round(Number(v) * 100));
-            if (!same) next = r.splits;
+            if (!same || amount !== amount0 || date !== bill.date || payer !== payer0) {
+                Object.assign(fields, { amount, date, payer, splits: r.splits, mode });
+                if (lock.locked && !review) { setReview(fields); return; }
+                if (lock.locked) fields.confirm = true;
+            }
         }
         setBusy(true);
         try {
-            await updateBillFields(bill.id, fields);
-            if (next) await updateBillSplits({ id: bill.id, date: bill.date, payer: bill.payer, amount, type: bill.type, groupId: bill.groupId }, (amt) => splitsForAmount({ splits: next, amount: amt, payer, mode }));
-            onSaved(next ? "แก้คนหารแล้ว ยอดเคลียร์เงินเปลี่ยนตามทันที" : "");
+            const r = await send(bill.id, fields);
+            onSaved(r.message, r.months || []);
             onClose();
         } catch (ex) { setErr(ex.message || "บันทึกไม่สำเร็จ"); setBusy(false); }
     }
+
+    if (review) {
+        const paid = new Set(lock.paid.map((p) => p.name));
+        const rows = editEffects({ payer: bill.payer, amount: amount0, splits: origSplits }, review);
+        return (
+            <Sheet as="form" title="ตรวจก่อนบันทึก" onClose={onClose} onSubmit={submit}>
+                <div class="sc-sum">
+                    <div><span class="lbl">ยอดเดิม</span><b class="num">{review.amount !== amount0 ? <s>{money2(amount0)}</s> : money2(amount0)}</b></div>
+                    <div><span class="lbl">ยอดใหม่</span><b class="num">{money2(review.amount)}</b></div>
+                </div>
+                <div class="eb-gap">{paid.size
+                    ? <LockNote icon="alert" title={`มีคนโอนเงินเดือนนี้แล้ว ${paid.size} คน`} text="เงินที่โอนแล้วไม่หาย ระบบคิดส่วนต่างให้ในหน้าเคลียร์เงิน" />
+                    : <LockNote icon="alert" title="เดือนนี้ปิดยอดแล้ว" text="ยอดที่เตือนเพื่อนไปแล้วจะเปลี่ยนตาม" />}</div>
+                {(date !== bill.date || payer !== payer0) && <p class="lbl">{date !== bill.date && <>วันที่ {dayTh(bill.date)} เป็น {dayTh(date)}<br /></>}{payer !== payer0 && <>คนจ่าย {label(payer0)} เป็น {label(payer)}</>}</p>}
+                {rows.length > 0 && <span class="fl">ใครเปลี่ยนเท่าไร</span>}
+                <ul class="plain">
+                    {rows.map((x) => {
+                        const a = Math.abs(x.from) / 100;
+                        const b = Math.abs(x.to) / 100;
+                        const gets = x.to > 0;
+                        const did = paid.has(x.name) && !gets && x.from <= 0;
+                        const diff = (x.to - x.from) / 100;
+                        return (
+                            <li class="row" key={x.name}><Avatar name={x.name} size="sm" /><div class="lr-b">
+                                <div class="lr-1"><span class="t">{x.name === meN ? `${x.name} (ฉัน)` : x.name}</span><span class={`num v ${gets || (did && diff > 0) ? "rcv" : ""}`}>{gets ? `รับคืน ${money2(b)}` : did ? `${diff > 0 ? "ได้คืน" : "จ่ายเพิ่ม"} ${money2(Math.abs(diff))}` : `จ่าย ${money2(b)}`}</span></div>
+                                <div class="lr-2"><span class="s num">{did ? `โอนแล้ว ส่วนเดิม ${money2(a)} ส่วนใหม่ ${money2(b)}` : `${gets || x.from > 0 ? "" : paid.has(x.name) ? "โอนแล้ว " : "ยังไม่โอน "}เดิม${x.from > 0 ? "รับคืน" : "จ่าย"} ${money2(a)}`}</span></div>
+                            </div></li>
+                        );
+                    })}
+                </ul>
+                {err && <p class="msg" role="alert">{err}</p>}
+                <div class="eb-two"><button type="button" class="btn ghost" disabled={busy} onClick={() => { setReview(null); setErr(""); }}>กลับไปแก้</button><button type="submit" class="btn" disabled={busy}>{busy ? "กำลังบันทึก" : "ยืนยันแก้บิล"}</button></div>
+            </Sheet>
+        );
+    }
+    const ro = (k, v) => <div><span class="mute">{k}</span><span class="num">{v}</span></div>;
     return (
-        <Sheet as="form" title="แก้ไขบิล" onClose={onClose} onSubmit={save}>
+        <Sheet as="form" title="แก้ไขบิล" onClose={onClose} onSubmit={submit}>
+            {lock && lock.locked && <LockNote title={lock.isSuper ? "บิลนี้ล็อกอยู่ แต่คุณแก้ได้" : "บิลนี้ล็อกยอดแล้ว"} text={`${lockReason(lock)} ${lock.isSuper ? "ก่อนบันทึกจะให้ดูว่าใครเปลี่ยนเท่าไร" : "แก้ได้แค่ชื่อและหมวด"}`} />}
+            {lock && !lock.locked && <p class="lbl">ยังไม่มีใครโอน แก้ได้ทุกอย่าง</p>}
             {grouped
                 ? <p class="lbl">บิลผ่อนชำระ ชื่อรายการมีลำดับงวดกำกับอยู่ จึงแก้ชื่อไม่ได้</p>
                 : <div class="field"><label for="eb-desc">ชื่อรายการ</label><input id="eb-desc" type="text" maxLength={100} value={desc} onInput={(e) => setDesc(e.currentTarget.value)} /></div>}
             <CategoryPicker value={iconKey} onPick={setIconKey} labelId="eb-cat" />
-            {locked ? (
-                <p class="lbl">บิลนี้อยู่ในเดือนที่ปิดยอดแล้ว คนหารแก้ไม่ได้ (ยอดที่เตือนไปแล้วจะได้ไม่เปลี่ยน)</p>
-            ) : (
+            {!lock && (lockErr
+                ? <p class="msg" role="alert">{lockErr} <button type="button" class="link" onClick={() => setTries(tries + 1)}>ลองใหม่</button></p>
+                : <p class="lbl" role="status">กำลังดูว่ามีใครโอนแล้วหรือยัง</p>)}
+            {lock && !canMoney && (
                 <>
+                    <div class="eb-ro">{ro("ยอดเงิน", baht(amount0, { decimals: 2 }))}{bill.date && ro("วันที่", dayTh(bill.date))}{ro("คนจ่าย", label(payer0))}{ro("หารกับ", `${origNames.length} คน`)}</div>
+                    <p class="lbl">ถ้ายอดผิดจริง แจ้งผู้ดูแลหลักให้แก้ให้ได้</p>
+                </>
+            )}
+            {canMoney && (
+                <>
+                    <div class="field amount">
+                        <label for="eb-amt">{grouped ? "ยอดงวดนี้ (บาท)" : "ยอดเงิน (บาท)"}</label>
+                        <input id="eb-amt" class="num" type="number" inputmode="decimal" step="0.01" min="0" required value={amountText} onInput={(e) => setAmountText(e.currentTarget.value)} />
+                        {amount !== amount0 && <small class="mute num">เดิม {baht(amount0, { decimals: 2 })}</small>}
+                    </div>
+                    <DatePickerField id="eb-date" label={grouped ? "วันที่ของงวดนี้" : "วันที่"} value={date} onChange={setDate} max={grouped && bill.date > today ? bill.date : today} min={lock.isSuper ? "" : today.slice(0, 7) + "-01"} today={today} />
+                    <div class="field">
+                        <span class="fl" id="eb-payer-l">ใครจ่ายเงินก่อน</span>
+                        <div class="payer-pick-grid" role="radiogroup" aria-labelledby="eb-payer-l">
+                            {payers.map((m) => (
+                                <button type="button" key={m} class={`payer-card ${payer === m ? "on" : ""}`} role="radio" aria-checked={payer === m} onClick={() => setPayer(m)}>
+                                    <Avatar name={m} size="sm" /><span class="payer-card-name">{m === meN ? `${m} (ฉัน)` : m}</span>{payer === m && <Icon name="check" size={16} class="payer-card-chk" />}
+                                </button>
+                            ))}
+                        </div>
+                        {!allPayers && all.length > payers.length && <button type="button" class="link" onClick={() => setAllPayers(true)}>เลือกคนอื่น</button>}
+                    </div>
                     <div class="field">
                         <div class="hd-row">
                             <span class="fl" id="eb-people-l">หารกับใคร <span class="mute">({chosen.length} คน)</span></span>
@@ -115,14 +211,48 @@ export function EditBillSheet({ bill, onClose, onSaved, members = [], me = "", l
                             preview && preview.ok && <p class="lbl num">{grouped ? "งวดนี้ " : ""}คนละ {baht(Math.min(...Object.values(preview.splits)), { decimals: 2 })}</p>
                         )}
                     </div>
-                    {grouped && <p class="lbl">บิลผ่อน: เปลี่ยนคนหารให้ทุกงวดที่ยังไม่ปิดเดือน งวดของเดือนที่ปิดแล้วคงเดิม</p>}
-                    {bill.type === "subscription" && <p class="lbl">บิลรายเดือน: เปลี่ยนเฉพาะบิลเดือนนี้ เดือนถัดไปยังหารแบบเดิม</p>}
-                    {bill.receipt && <p class="lbl">บิลนี้หารตามรายการ ถ้าเปลี่ยนคนหาร รายการสินค้าจะไม่ถูกเก็บไว้ เหลือแค่ยอดต่อคน</p>}
+                    {grouped && <p class="lbl">บิลผ่อน: ยอดและวันที่เปลี่ยนเฉพาะงวดนี้ คนจ่ายและคนหารเปลี่ยนให้ทุกงวดที่ยังไม่ล็อก</p>}
+                    {bill.type === "subscription" && <p class="lbl">บิลรายเดือน: เปลี่ยนเฉพาะบิลเดือนนี้ เดือนถัดไปยังเหมือนเดิม</p>}
+                    {bill.receipt && <p class="lbl">บิลนี้หารตามรายการ ถ้าเปลี่ยนยอด คนจ่าย หรือคนหาร รายการสินค้าจะไม่ถูกเก็บไว้ เหลือแค่ยอดต่อคน</p>}
+                    {payer !== payer0 && (bill.cardId || bill.account) && <p class="lbl">เปลี่ยนคนจ่ายแล้ว ป้ายบัตรหรือบัญชีที่ใช้จ่ายจะถูกเอาออก</p>}
                 </>
             )}
-            <p class="lbl">ยอดเงิน คนจ่าย และวันที่แก้ไม่ได้ ถ้าผิดให้ลบบิลแล้วเพิ่มใหม่</p>
             {err && <p class="msg" role="alert">{err}</p>}
             <button type="submit" class="btn block" disabled={busy}>{busy ? "กำลังบันทึก" : "บันทึก"}</button>
+        </Sheet>
+    );
+}
+
+/** ประวัติการแก้ไขของบิล (คนในบิลทุกคนเปิดดูได้) */
+export function BillHistorySheet({ bill, me = "", onClose }) {
+    const rows = [...(bill.edits || [])].reverse();
+    const by = upName(bill.createdBy || bill.payer);
+    return (
+        <Sheet title={bill.desc || "บิล"} onClose={onClose}>
+            <p class="lbl">{upName(bill.payer) === upName(me) ? "คุณ" : bill.payer} จ่าย · {dayTh(bill.date)}</p>
+            <div class="sc-sum eb-gap"><div><span class="lbl">ยอดบิล</span><b class="num">{money2(bill.amountSat / 100)}</b></div><div><span class="lbl">ส่วนของคุณ</span><b class="num">{money2(bill.myShareSat / 100)}</b></div></div>
+            <h3 class="hist-h">ประวัติการแก้ไข</h3>
+            <ul class="plain hist">
+                {rows.map((x, i) => <li key={i}><b>{x.by}{x.admin ? " (ผู้ดูแล)" : ""}</b> {x.text}<small class="num">{stampTh(x.at)}</small></li>)}
+                <li key="new"><b>{by}</b> บันทึกบิลนี้{bill.ts > 0 && <small class="num">{stampTh(bill.ts)}</small>}</li>
+            </ul>
+        </Sheet>
+    );
+}
+
+/** ผู้ดูแลหลักลบบิลที่ล็อกแล้ว: ถามอีกครั้งก่อนลบ */
+export function LockedDeleteSheet({ bill, reason, onClose, onDone, remove = deleteBills }) {
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
+    const go = async () => {
+        setBusy(true);
+        try { await remove([bill.id], true); onDone(); onClose(); } catch (ex) { setErr(ex.message || "ลบไม่สำเร็จ"); setBusy(false); }
+    };
+    return (
+        <Sheet title="ลบบิลที่ล็อกแล้ว" onClose={onClose}>
+            <LockNote icon="alert" title={`${bill.desc || "บิล"} ${money2(bill.amountSat / 100)}`} text={`${reason} ลบแล้วยอดเคลียร์เงินของทุกคนในบิลจะเปลี่ยน และกู้คืนไม่ได้`} />
+            {err && <p class="msg" role="alert">{err}</p>}
+            <div class="eb-two"><button type="button" class="btn ghost" disabled={busy} onClick={onClose}>ไม่ลบ</button><button type="button" class="btn danger" disabled={busy} onClick={go}>{busy ? "กำลังลบ" : "ลบบิลนี้"}</button></div>
         </Sheet>
     );
 }
@@ -280,7 +410,7 @@ export function ChooseSheet({ item, members = [], me = "", suggested = [], today
     async function split() {
         setErr("");
         const date = item.date && (!today || item.date <= today) ? item.date : today;
-        const r = buildBill({ amount, desc: name, payer: me, date, today, participants: chosen, mode: "equal", custom: {}, type: "normal", installments: "3", recurring: false, icon: fa });
+        const r = buildBill({ amount, desc: name, payer: me, date, today, participants: chosen, mode: "equal", custom: {}, type: "normal", installments: "3", recurring: false, icon: fa, me });
         if (!r.ok) { setErr(r.error); return; }
         setBusy(true);
         try {

@@ -4,7 +4,8 @@ import { guessCategoryKey, CATEGORY_GROUPS, CATEGORY_LIST } from "../../lib/cate
 import { budgetFor, budgetStatus, goalStatus, savingPlan, suggestBudget } from "../../lib/budget.mjs";
 import { isDueMonth, everyOf, startOf, freqLabel, freqTag } from "../../lib/recurrence.mjs";
 import { incomeKindOf, incomeKindLabel, countsInBudget } from "../../lib/income-kinds.mjs";
-export { freqLabel, freqTag };
+import { equalSplit, splitsForAmount, canEditBill, editEffects } from "../../lib/bill-edit.mjs";
+export { freqLabel, freqTag, equalSplit, splitsForAmount, canEditBill, editEffects };
 import {
     normalizeName, shareOf, paidBy, computeMonthLedger, toDisplayPlan, walletMonth, displayBaht
 } from "../../lib/ledger.mjs";
@@ -399,7 +400,7 @@ export function buildBillsModel({ name, month, transactions, search = "" }) {
             id: t.id, desc: t.desc || "", date: t.date, icon: t.icon || "", payer: t.payer || "",
             amountSat: toSat(t.amount), myShareSat: shareOf(t, me), iPaid: normalizeName(t.payer) === me,
             people: Object.keys(t.splits || {}), splits: t.splits || {}, groupId: t.groupId || "", receipt: t.receipt && Array.isArray(t.receipt.items) ? t.receipt : null, type: t.paymentType || "normal", ts: Number(t.timestamp) || 0,
-            cardId: t.cardId || "", account: t.account || ""
+            cardId: t.cardId || "", account: t.account || "", createdBy: t.createdBy || "", edits: Array.isArray(t.edits) ? t.edits : []
         }))
         .filter((b) => !q || b.desc.toUpperCase().includes(q) || normalizeName(b.payer).includes(q))
         .sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
@@ -428,15 +429,6 @@ export function suggestPeople({ me, members, transactions, limit = 6 }) {
         names.forEach((n) => { if (n && n !== meN && valid.has(n)) count.set(n, (count.get(n) || 0) + 1); });
     }
     return [...count.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, limit).map(([n]) => n);
-}
-
-/** แบ่งเท่ากันเป็นสตางค์ เศษไล่ให้คนแรกๆ ผลรวมเท่ายอดเต็มเป๊ะ */
-export function equalSplit(amount, people) {
-    const total = Math.round(Number(amount) * 100);
-    const n = people.length;
-    const base = Math.floor(total / n);
-    const extra = total - base * n;
-    return Object.fromEntries(people.map((p, i) => [p, (base + (i < extra ? 1 : 0)) / 100]));
 }
 
 /** แบ่งยอดตามวิธีที่เลือก (ใช้ร่วมตอนเพิ่มบิลและตอนแก้คนหาร) people = ชื่อที่ normalize แล้ว */
@@ -487,28 +479,6 @@ export function isEqualSplit(splits, amount, payer) {
 }
 
 /**
- * แบ่งยอดงวดอื่นของบิลผ่อนตามสัดส่วนเดียวกับงวดที่แก้ (สตางค์ เศษไล่ให้คนที่ปัดทิ้งมากสุด ผลรวมเท่ายอดงวดเป๊ะ)
- * หารเท่ากันใช้ equalSplit ตรงๆ (คนจ่ายอยู่ท้าย) แบบเดียวกับตอนเพิ่มบิล
- */
-export function splitsForAmount({ splits, amount, payer, mode }) {
-    const names = Object.keys(splits || {});
-    if (mode !== "custom") {
-        const pay = normalizeName(payer);
-        const ordered = names.includes(pay) ? [...names.filter((p) => p !== pay), pay] : names;
-        return equalSplit(amount, ordered);
-    }
-    const total = Math.round(Number(amount) * 100);
-    const weights = names.map((k) => Math.round(Number(splits[k]) * 100));
-    const wsum = weights.reduce((a, b) => a + b, 0) || 1;
-    const raw = weights.map((w) => (total * w) / wsum);
-    const parts = raw.map(Math.floor);
-    let left = total - parts.reduce((a, b) => a + b, 0);
-    const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-    for (let k = 0; left > 0; k = (k + 1) % order.length, left--) parts[order[k][1]] += 1;
-    return Object.fromEntries(names.map((k, i) => [k, parts[i] / 100]));
-}
-
-/**
  * สร้างเอกสารบิลจากค่าที่กรอก (ไม่แตะฐานข้อมูล)
  * @returns {{ok:true, docs:object[], template:object|null, summary:string}|{ok:false, error:string}}
  */
@@ -533,7 +503,8 @@ export function buildBill(f) {
     // จ่ายจากบัตร/บัญชีไหน (lib/pay-from.mjs) ใส่ได้เฉพาะบิลที่คนบันทึกเป็นคนจ่าย บัตรเป็นของคนบันทึก
     const pay = f.pay && (f.pay.cardId || f.pay.account) && (!f.me || normalizeName(f.me) === payer)
         ? (f.pay.cardId ? { cardId: String(f.pay.cardId) } : { account: String(f.pay.account) }) : {};
-    const base = { payer, icon, ...pay };
+    // คนบันทึก: แก้/ลบบิลนี้ได้แม้ไม่ใช่คนจ่าย (lib/bill-edit.mjs)
+    const base = { payer, icon, ...pay, ...(f.me ? { createdBy: normalizeName(f.me) } : {}) };
 
     if (f.type === "installment") {
         const n = Number(f.installments);
