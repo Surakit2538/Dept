@@ -43,7 +43,7 @@ cd web && npm run build && cd ..  # แก้ web/ แล้วต้อง buil
 - บิลหาร "จ่ายจาก" (14 ธ.ค. push แล้ว 2d53c75): แถวเดียวกับรายจ่ายส่วนตัว โชว์เมื่อฉันเป็นคนจ่าย เลือกได้แค่ตอนบันทึก ป้ายเห็นเฉพาะคนจ่าย ยอดบัตรนับเต็มบิล (`card-service.mjs` loadItems อ่าน transactions `cardId in`)
 - สรุปเชิงลึก (9 ธ.ค.): แถว "ดูสรุปเชิงลึก" ท้ายการ์ด "ใช้ไปกับอะไร" หน้าแรก (แบบ B ไม่ซ้ำหน้าแรก) -> `InsightSheet` (`web/src/insight.jsx`, ตรรกะ `buildInsightModel` model.js) · รหัส iPhone/iPad ใช้พร้อมกันได้ 3 เครื่อง (`DEVICE_TOKENS_KEEP` api/device-token.js)
 - รายรับใหม่ (21 ธ.ค. push แล้ว ad66109): ชิปรายรับ -> หน้ารายรับ (`web/src/income.jsx`), ประเภท `lib/income-kinds.mjs`, เงินเดือนทุกเดือน (แม่แบบ type income), งบแนะนำไม่รวมโบนัส, การ์ดรายปีแบบ A
-- เงินเดือน (22 ธ.ค. **commit แล้ว ยังไม่ push**): ลงย้อนหลังทั้งปี, ปรับเงินเดือนตั้งแต่เดือนที่เลือก, การ์ด + LINE ถามปรับเงินเดือน 1 มี.ค. (`raiseDue` income-kinds.mjs, `lib/raise-reminders.mjs`)
+- เงินเดือน (22 ธ.ค. push แล้ว f981963): ลงย้อนหลังทั้งปี, ปรับเงินเดือนตั้งแต่เดือนที่เลือก, การ์ด + LINE ถามปรับเงินเดือน 1 มี.ค. (`raiseDue` income-kinds.mjs, `lib/raise-reminders.mjs`)
 - **งานถัดไป (เจ้าของตกลงแนวทางแล้ว):** แก้ไขบิลได้ทุกช่อง ล็อกเมื่อมีคนในบิลโอนแล้ว ตามภาพ 4-7 ใน mockup https://claude.ai/artifact/MGba6FGSnhdJu1LJic7emm (รายละเอียด HANDOVER_NOTES.md หัวข้อ 14)
 
 ## 7. รอเจ้าของทดสอบ
