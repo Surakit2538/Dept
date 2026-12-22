@@ -735,6 +735,22 @@ html, body { touch-action: manipulation; overflow-x: clip; } /* แอนิเ�
 .inc-total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: var(--s2); }
 .inc-total > span { display: grid; }
 .inc-total b { font-size: var(--fs-lg); }
+.inc-back { background: var(--chip); border-radius: var(--r-md); padding: var(--s2) var(--s3); margin-top: var(--s4); display: grid; gap: var(--s2); }
+.inc-back .cc-switch { justify-content: space-between; font-size: var(--fs-md); }
+.inc-back .result { margin-top: 0; padding-inline: 0; }
+.inc-back .lbl, .inc-back .msg { margin: 0; }
+.inc-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+.field > .inc-months { margin-top: var(--s2); }
+.inc-months button { min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; padding: 4px; }
+.inc-months button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.inc-months button:disabled:not(.on) { background: transparent; color: var(--mute); }
+.inc-months small { display: block; font-size: 12px; font-weight: 500; }
+.raise-ask h2 { font-size: var(--fs-lg); }
+.raise-hd { display: flex; gap: var(--s3); align-items: center; }
+.raise-hd .ico { background: var(--sun-soft); }
+.raise-btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-top: var(--s3); }
+.raise-ask .link { display: block; margin: var(--s1) auto 0; min-height: 44px; }
+.raise-sum { margin-top: var(--s4); padding-block: var(--s3); gap: var(--s2); }
 .inc-row { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); cursor: pointer; border-radius: var(--r-md); }
 .inc-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lr-2 .s.inc-tags { flex-wrap: wrap; white-space: normal; }

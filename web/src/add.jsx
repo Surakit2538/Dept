@@ -1,5 +1,5 @@
 // ปุ่มบันทึก: เลือกประเภท แล้วกรอก บิลหารกับเพื่อน / รายจ่ายส่วนตัว / รายรับ
-import { useState, useMemo } from "preact/hooks";
+import { useState, useMemo, useEffect } from "preact/hooks";
 import { Icon, ItemIcon } from "./icons.jsx";
 import { brandOf } from "./brands.js";
 import { Sheet, Avatar, DatePickerField } from "./ui.jsx";
@@ -9,13 +9,13 @@ import { ItemSplit } from "./itemsplit.jsx";
 import { computeItemSplit, receiptForBill } from "../../lib/receipt-split.mjs";
 import { FreqBox } from "./freq.jsx";
 import { PayFromPicker, payOptions, lastPay, payFields, rememberPay } from "./payfrom.jsx";
-import { IncomeKindPicker } from "./income.jsx";
-import { guessIncomeKind } from "../../lib/income-kinds.mjs";
+import { IncomeKindPicker, BackfillPicker } from "./income.jsx";
+import { guessIncomeKind, incomeKindOf } from "../../lib/income-kinds.mjs";
 
-export function AddSheet({ onClose, onSaved, save, saveBill, today, members, me, suggested = [], initial = null, prefill = null, convertWallet = null, openFrom = "", cards = [], canScan = false, readReceipt = null }) {
+export function AddSheet({ onClose, onSaved, save, saveBill, today, members, me, suggested = [], initial = null, prefill = null, convertWallet = null, openFrom = "", cards = [], canScan = false, readReceipt = null, loadMonths = null }) {
     const [mode, setMode] = useState(initial); // null | "bill" | "expense" | "income"
     if (mode === "bill") return <BillForm onBack={() => setMode(null)} onClose={onClose} onSaved={onSaved} saveBill={saveBill} today={today} members={members} me={me} suggested={suggested} prefill={prefill} convertWallet={convertWallet} openFrom={openFrom} canScan={canScan} readReceipt={readReceipt} cards={cards} />;
-    if (mode) return <AddForm type={mode} onBack={() => setMode(null)} onClose={onClose} onSaved={onSaved} save={save} today={today} cards={cards} />;
+    if (mode) return <AddForm type={mode} onBack={() => setMode(null)} onClose={onClose} onSaved={onSaved} save={save} today={today} cards={cards} loadMonths={loadMonths} />;
     return (
         <Sheet title="บันทึกอะไร" onClose={onClose}>
             <button type="button" class="opt-row" onClick={() => setMode("bill")}>
@@ -37,7 +37,7 @@ export function AddSheet({ onClose, onSaved, save, saveBill, today, members, me,
     );
 }
 
-function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [] }) {
+function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [], loadMonths = null }) {
     const [amount, setAmount] = useState("");
     const [desc, setDesc] = useState("");
     const [date, setDate] = useState(today);
@@ -54,6 +54,20 @@ function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [] }) {
     const [kind, setKind] = useState("salary");
     const [kindTouched, setKindTouched] = useState(false);
     const maxDate = income ? `${today.slice(0, 8)}${String(new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0")}` : today;
+    // เงินเดือนทุกเดือน: ลงย้อนหลังของปีนี้ได้ (เดือนที่มีเงินเดือนแล้วข้าม)
+    const yearMonths = Array.from({ length: Number(today.slice(5, 7)) }, (_, i) => `${today.slice(0, 5)}${String(i + 1).padStart(2, "0")}`);
+    const canBack = income && monthly && kind === "salary" && Boolean(loadMonths) && yearMonths.some((m) => m !== date.slice(0, 7));
+    const [backOn, setBackOn] = useState(false);
+    const [has, setHas] = useState(null); // เดือนที่มีเงินเดือนแล้ว (null = กำลังโหลด)
+    const [off, setOff] = useState(() => new Set()); // เดือนที่แตะเอาออก
+    useEffect(() => {
+        if (!canBack || !backOn || has) return undefined;
+        let on = true;
+        loadMonths(yearMonths).then((r) => { if (on) setHas(new Set(yearMonths.filter((m) => (r[m] || []).some((x) => x.type === "income" && incomeKindOf(x) === "salary")))); })
+            .catch((ex) => { if (on) { setBackOn(false); setErr(ex.message || "โหลดรายรับเดือนก่อนไม่สำเร็จ ลองใหม่อีกครั้ง"); } });
+        return () => { on = false; };
+    }, [canBack, backOn, has]);
+    const back = canBack && backOn && has ? yearMonths.filter((m) => m !== date.slice(0, 7) && !has.has(m) && !off.has(m)) : [];
     const onDesc = (v) => { setDesc(v); if (!iconTouched && !income) setIconKey(guessBillIcon(v)); if (income && !kindTouched && v.trim()) setKind(guessIncomeKind(v)); };
     async function submit(e) {
         e.preventDefault();
@@ -61,11 +75,13 @@ function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [] }) {
         const n = Number(amount);
         if (!Number.isFinite(n) || n <= 0) { setErr("ใส่จำนวนเงินเป็นตัวเลขมากกว่า 0"); return; }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > maxDate) { setErr(income ? "เลือกวันที่ไม่เกินสิ้นเดือนนี้" : "เลือกวันที่ไม่เกินวันนี้"); return; }
+        if (canBack && backOn && !has) return;
         setBusy(true);
         try {
-            await save({ type, amount: n, desc: desc.trim() || undefined, date, ...(income ? { category: kind } : { icon: faOf(iconKey) }), ...(monthly ? (income ? { recurring: true } : { recurring: true, every }) : {}), ...(!income && pay ? payFields(pay) : {}) });
+            const r = await save({ type, amount: n, desc: desc.trim() || undefined, date, ...(income ? { category: kind } : { icon: faOf(iconKey) }), ...(monthly ? (income ? { recurring: true, ...(back.length ? { backfill: back } : {}) } : { recurring: true, every }) : {}), ...(!income && pay ? payFields(pay) : {}) });
             if (!income && pay) rememberPay(pay);
-            onSaved(income ? (monthly ? "บันทึกรายรับแล้ว และจะลงให้เองทุกเดือน" : "บันทึกรายรับแล้ว") : monthly ? `บันทึกรายจ่ายแล้ว และจะสร้างซ้ำ${every === 1 ? "ทุกเดือน" : every === 12 ? "ทุกปี" : `ทุก ${every} เดือน`}` : "บันทึกรายจ่ายแล้ว", [date.slice(0, 7)]);
+            if (back.length) onSaved(`บันทึกเงินเดือนแล้ว ${((r && r.months) || []).length || back.length + 1} เดือน และจะลงให้เองทุกเดือน`, [], [date.slice(0, 7), ...back]);
+            else onSaved(income ? (monthly ? "บันทึกรายรับแล้ว และจะลงให้เองทุกเดือน" : "บันทึกรายรับแล้ว") : monthly ? `บันทึกรายจ่ายแล้ว และจะสร้างซ้ำ${every === 1 ? "ทุกเดือน" : every === 12 ? "ทุกปี" : `ทุก ${every} เดือน`}` : "บันทึกรายจ่ายแล้ว", [date.slice(0, 7)]);
             onClose();
         } catch (ex) {
             setErr(ex.message || "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
@@ -105,8 +121,10 @@ function AddForm({ type, onBack, onClose, onSaved, save, today, cards = [] }) {
                     {monthly && <small>ระบบสร้างรายจ่ายนี้ให้เองเมื่อถึงรอบ ตามวันที่ {Number(date.slice(8, 10))} (วันที่ 29 ถึง 31 จะปรับเป็นวันสุดท้ายของเดือนที่สั้นกว่า) หยุดได้ที่หน้ารายการ</small>}
                 </div>
             )}
+            {canBack && <BackfillPicker on={backOn} onToggle={() => setBackOn(!backOn)} months={yearMonths} main={date.slice(0, 7)} has={has} off={off} count={back.length + 1} amount={Number(amount) || 0}
+                onPick={(m) => setOff((s) => { const n = new Set(s); if (n.has(m)) n.delete(m); else n.add(m); return n; })} />}
             {err && <p class="msg" role="alert">{err}</p>}
-            <button type="submit" class="btn block" disabled={busy}>{busy ? "กำลังบันทึก" : income ? "บันทึกรายรับ" : "บันทึกรายจ่าย"}</button>
+            <button type="submit" class="btn block" disabled={busy || (canBack && backOn && !has)}>{busy ? "กำลังบันทึก" : back.length ? `บันทึกเงินเดือน ${back.length + 1} เดือน` : income ? "บันทึกรายรับ" : "บันทึกรายจ่าย"}</button>
         </Sheet>
     );
 }

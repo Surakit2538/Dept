@@ -2,6 +2,7 @@ import * as fs from "../auth-helpers.js";
 import { getDbInstance } from "../auth-helpers.js";
 import { createReminderJob } from "../../lib/reminders.mjs";
 import { createCardReminderJob } from "../../lib/card-reminders.mjs";
+import { createRaiseReminderJob } from "../../lib/raise-reminders.mjs";
 import { writeJobLog } from "../../lib/admin-status.mjs";
 import { debtReminderMonth } from "../../lib/month-lock.mjs";
 
@@ -12,6 +13,7 @@ import { debtReminderMonth } from "../../lib/month-lock.mjs";
 const db = getDbInstance();
 const runDebt = createReminderJob({ db, fs });
 const runCards = createCardReminderJob({ db, fs });
+const runRaise = createRaiseReminderJob({ db, fs }); // 1-3 มี.ค.: ถามเรื่องปรับเงินเดือน
 
 export default async function handler(req, res) {
     // Vercel Cron Security check (ต้องตั้ง CRON_SECRET บน Vercel)
@@ -43,5 +45,13 @@ export default async function handler(req, res) {
         out.success = false;
         out.cardError = error.message;
     }
-    return res.status(out.debtError || out.cardError ? 500 : 200).json(out);
+    try {
+        out.raise = await runRaise();
+        if (out.raise.status === "partial") out.success = false;
+    } catch (error) {
+        console.error("Error sending raise reminders:", error);
+        out.success = false;
+        out.raiseError = error.message;
+    }
+    return res.status(out.debtError || out.cardError || out.raiseError ? 500 : 200).json(out);
 }

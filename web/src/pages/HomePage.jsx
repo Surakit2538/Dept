@@ -416,12 +416,13 @@ export function SpendCalendar({ model, month, onMonth, since, nowMonth, series, 
     );
 }
 
-export function HomePage({ model, series, month, onMonth, onAddIncome, onIncome = null, profiles = [], today = "", nowMonth = "", since = "", onNeedYear, bm = null, onBudget = null, bills = null, me = "", onBills = () => {}, onCard = null, insight = null, onInsight = () => {} }) {
+export function HomePage({ model, series, month, onMonth, onAddIncome, onIncome = null, profiles = [], today = "", nowMonth = "", since = "", onNeedYear, bm = null, onBudget = null, bills = null, me = "", onBills = () => {}, onCard = null, insight = null, onInsight = () => {}, ask = null }) {
     const now = nowMonth || month;
     return (
         <div class="home-grid">
             <div class="col">
                 <Hero m={model} onAddIncome={onAddIncome} onIncome={onIncome} today={today} bm={bm} onBudget={onBudget} />
+                {month === now && ask}
                 <OweCards m={model} profiles={profiles} month={month} nowMonth={now} />
                 {month === now && <NextBills sched={bills} me={me} onOpen={onBills} onCard={onCard} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} />}
                 <Categories cats={model.categories} bm={bm} onBudget={onBudget} insight={insight} onInsight={onInsight} />

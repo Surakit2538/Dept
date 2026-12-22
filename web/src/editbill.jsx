@@ -128,7 +128,7 @@ export function EditBillSheet({ bill, onClose, onSaved, members = [], me = "", l
 }
 
 /** แก้รายการส่วนตัว (กระเป๋า): เปลี่ยนชื่อและหมวดได้ ยอดและวันที่ไม่แก้ ถ้าผิดให้ลบแล้วเพิ่มใหม่ */
-export function EditWalletSheet({ item, onClose, onSaved, onSplit = null, cards = [] }) {
+export function EditWalletSheet({ item, onClose, onSaved, onSplit = null, cards = [], onRaise = null }) {
     const isIncome = item.type === "income";
     const [desc, setDesc] = useState(item.desc || "");
     const kind0 = isIncome ? incomeKindOf(item) : "";
@@ -165,6 +165,7 @@ export function EditWalletSheet({ item, onClose, onSaved, onSplit = null, cards 
             <p class="lbl">ยอดเงินและวันที่แก้ไม่ได้ ถ้าผิดให้ลบแล้วเพิ่มใหม่</p>
             {err && <p class="msg" role="alert">{err}</p>}
             <button type="submit" class="btn block" disabled={busy}>{busy ? "กำลังบันทึก" : item.unconfirmed ? "ยืนยันและบันทึก" : "บันทึก"}</button>
+            {onRaise && kind0 === "salary" && item.tplId && !stopped && <button type="button" class="btn ghost block" disabled={busy} onClick={() => onRaise(item)}>ปรับเงินเดือน</button>}
             {isIncome && item.tplId && (stopped
                 ? <p class="lbl" role="status">หยุดแล้ว เดือนหน้าจะไม่ลงให้อีก รายการนี้ยังอยู่</p>
                 : <button type="button" class="btn ghost block" disabled={busy} onClick={async () => { try { await stopWalletTemplate(item.tplId); setStopped(true); onSaved(); } catch (ex) { setErr(ex.message || "หยุดไม่สำเร็จ"); } }}>หยุดลงให้ทุกเดือน</button>)}

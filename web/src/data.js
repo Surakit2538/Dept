@@ -494,6 +494,13 @@ export async function updateWalletTemplate(id, fields) {
     invalidateBillSchedule();
 }
 
+/** เงินเดือนทุกเดือน: { amount, from } = ปรับยอดตั้งแต่เดือนนั้น / { answer: "no" | "later" } = ตอบการ์ดถาม */
+export async function raiseIncome(id, fields) {
+    const r = await api("/api/shortcut-transaction", { action: "income-raise", id, ...fields });
+    invalidateBillSchedule();
+    return r;
+}
+
 export async function stopWalletTemplate(id) {
     await api("/api/shortcut-transaction", { action: "wallet-template-stop", id });
     invalidateBillSchedule();
@@ -632,6 +639,10 @@ export function invalidateMonth(month) {
     } catch (e) { /* ไม่มีอะไร */ }
     delete planMem[month];
 }
+/** ล้างเฉพาะกระเป๋าของหลายเดือน (บิลกลุ่มไม่เปลี่ยน ไม่ต้องอ่านใหม่) */
+export function invalidateWallets(months) {
+    try { months.forEach((m) => localStorage.removeItem(KEY + "w:" + m)); } catch (e) { /* ไม่มีอะไร */ }
+}
 export function invalidateProfiles() {
     try { localStorage.removeItem(KEY + "profiles"); localStorage.removeItem(KEY + "members"); } catch (e) { /* ไม่มีอะไร */ }
 }
@@ -685,7 +696,8 @@ export async function loadBillSchedule() {
     const [group, personal] = await Promise.all([loadTemplates(), loadWalletTemplates().catch(() => [])]);
     const v = {
         group: group.map((t) => ({ id: t.id, desc: t.desc, amount: t.amount, billingDay: t.billingDay, payer: t.payer, splits: t.splits, icon: t.icon, active: t.active, every: t.every, startMonth: t.startMonth })),
-        personal: personal.filter((t) => t.type !== "income") // รายรับทุกเดือนไม่ใช่บิล
+        personal: personal.filter((t) => t.type !== "income"), // รายรับทุกเดือนไม่ใช่บิล
+        income: personal.filter((t) => t.type === "income")
     };
     cacheSet(key, v);
     return v;
