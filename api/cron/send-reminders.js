@@ -3,17 +3,20 @@ import { getDbInstance } from "../auth-helpers.js";
 import { createReminderJob } from "../../lib/reminders.mjs";
 import { createCardReminderJob } from "../../lib/card-reminders.mjs";
 import { createRaiseReminderJob } from "../../lib/raise-reminders.mjs";
+import { createPendingReminderJob } from "../../lib/pending-reminders.mjs";
 import { writeJobLog } from "../../lib/admin-status.mjs";
 import { debtReminderMonth } from "../../lib/month-lock.mjs";
 
 // ทำงานทุกวัน 10 โมงเช้า (vercel.json) เพราะ Vercel Hobby มีงานอัตโนมัติได้ 2 งาน
 // - วันที่ 1: เตือนยอดค้างชำระของเดือนที่เพิ่งปิด (lib/reminders.mjs + lib/month-lock.mjs) เดิมวันที่ 25 เปลี่ยน 22 พ.ย. 2569
 // - ทุกวัน: เตือนครบกำหนดจ่ายบัตรเครดิต (lib/card-reminders.mjs, tests/card-cycle.test.mjs)
+// - ทุกวัน: เตือนรายการบันทึกอัตโนมัติที่ยังไม่ยืนยัน (lib/pending-reminders.mjs) ทำท้ายสุด ให้เตือนหนี้และบัตรได้ใช้โควต้า LINE ก่อน
 // ตั้ง REMINDER_DRY_RUN=1 เพื่อดูรายชื่อคนที่จะถูกเตือนโดยไม่ส่งจริงและไม่บันทึก log
 const db = getDbInstance();
 const runDebt = createReminderJob({ db, fs });
 const runCards = createCardReminderJob({ db, fs });
 const runRaise = createRaiseReminderJob({ db, fs }); // 1-3 มี.ค.: ถามเรื่องปรับเงินเดือน
+const runPending = createPendingReminderJob({ db, fs });
 
 export default async function handler(req, res) {
     // Vercel Cron Security check (ต้องตั้ง CRON_SECRET บน Vercel)
@@ -53,5 +56,14 @@ export default async function handler(req, res) {
         out.success = false;
         out.raiseError = error.message;
     }
-    return res.status(out.debtError || out.cardError || out.raiseError ? 500 : 200).json(out);
+    try {
+        out.pending = await runPending();
+        console.log("Pending reminders:", JSON.stringify(out.pending));
+        if (out.pending.status === "partial") out.success = false;
+    } catch (error) {
+        console.error("Error sending pending reminders:", error);
+        out.success = false;
+        out.pendingError = error.message;
+    }
+    return res.status(out.debtError || out.cardError || out.raiseError || out.pendingError ? 500 : 200).json(out);
 }

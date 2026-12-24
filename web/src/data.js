@@ -573,6 +573,12 @@ export async function setReceiptScan(p, on) {
     invalidateProfiles();
 }
 
+/** เปิด/ปิดเตือนรายการรอยืนยันทาง LINE ของตัวเอง */
+export async function setPendingAlerts(on) {
+    await api("/api/shortcut-transaction", { action: "pending-alerts", on });
+    invalidateProfiles();
+}
+
 /** ย่อรูปในเครื่องให้ด้านยาวไม่เกิน 1600px (JPEG) ก่อนส่ง ประหยัดเน็ตและไม่เกินขนาดที่เซิร์ฟเวอร์รับ */
 async function shrinkImage(file, max = 1600) {
     const url = URL.createObjectURL(file);

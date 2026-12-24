@@ -3,7 +3,7 @@ import { useState, useEffect } from "preact/hooks";
 import { Icon } from "../icons.jsx";
 import { Avatar, SectionTitle, Sheet, Lazy } from "../ui.jsx";
 import { validPromptpay, maskPromptpay } from "../model.js";
-import { saveMyProfile, logout, loadAdminStatus, sendGroupSummary, remindAllDebtors, backfillPeople, checkPrivacyIndexes, setPrivacyHide } from "../data.js";
+import { saveMyProfile, logout, loadAdminStatus, sendGroupSummary, remindAllDebtors, backfillPeople, checkPrivacyIndexes, setPrivacyHide, setPendingAlerts } from "../data.js";
 
 const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const dShort = (iso) => { const d = String(iso || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(8, 10))} ${TH_M[Number(d.slice(5, 7)) - 1]}` : ""; };
@@ -35,6 +35,26 @@ function ConfirmRow({ icon, title, sub, confirmText, run, onToast }) {
 }
 
 /** สถานะงานอัตโนมัติ (อ่าน 4 เอกสาร เฉพาะตอนเปิดแท็บ ฉัน ของผู้ดูแล) */
+/** สวิตช์เตือนรายการบันทึกอัตโนมัติที่ยังไม่ยืนยันทาง LINE (ของตัวเอง) */
+function PendingSwitch({ initial, save, onChanged, onToast }) {
+    const [on, setOn] = useState(initial);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => setOn(initial), [initial]);
+    async function flip() {
+        const v = !on;
+        setBusy(true);
+        try { await save(v); setOn(v); onToast(v ? "เปิดเตือนรายการรอยืนยันแล้ว" : "ปิดเตือนรายการรอยืนยันแล้ว"); onChanged(); } catch (ex) { onToast(ex.message); }
+        setBusy(false);
+    }
+    return (
+        <div class="opt-row as-div">
+            <span class="ico"><Icon name="bell" /></span>
+            <span><b>เตือนรายการรอยืนยันทาง LINE</b><small>ส่งตอนเช้าเมื่อมีรายการบันทึกอัตโนมัติที่ยังไม่ยืนยัน</small></span>
+            <label class="cc-switch"><input type="checkbox" role="switch" aria-label="เตือนรายการรอยืนยันทาง LINE" checked={on} disabled={busy} onChange={flip} /><span class="sw" aria-hidden="true" /></label>
+        </div>
+    );
+}
+
 function JobStatus() {
     const [st, setSt] = useState(undefined);
     useEffect(() => { loadAdminStatus().then(setSt).catch(() => setSt(null)); }, []);
@@ -152,7 +172,7 @@ function EditProfileSheet({ realName, promptpay, onSave, onClose, busy, msg, set
     );
 }
 
-export function MePage({ auth, profiles, onSaved, onRefresh, onMembers, onToast, transactions = [], onDataChanged = () => {}, bm = null, onBudget = () => {}, onGoalAdd = () => {}, onGoalMove = () => {}, onGoalEdit = () => {}, onGoalShared = () => {}, cards = null, privacy = null, seeAll = false, onSeeAll = () => {}, onPrivacy = () => {}, onCardAdd = () => {}, onCardOpen = () => {} }) {
+export function MePage({ auth, profiles, onSaved, onRefresh, onMembers, onToast, transactions = [], onDataChanged = () => {}, bm = null, onBudget = () => {}, onGoalAdd = () => {}, onGoalMove = () => {}, onGoalEdit = () => {}, onGoalShared = () => {}, cards = null, privacy = null, seeAll = false, onSeeAll = () => {}, onPrivacy = () => {}, onCardAdd = () => {}, onCardOpen = () => {}, savePending = setPendingAlerts }) {
     const mine = (profiles || []).find((p) => p.id === auth.user.memberId) || (profiles || []).find((p) => p.name === auth.user.name) || {};
     const [realName, setRealName] = useState("");
     const [promptpay, setPromptpay] = useState("");
@@ -217,6 +237,7 @@ export function MePage({ auth, profiles, onSaved, onRefresh, onMembers, onToast,
                 <section class="card">
                     <SectionTitle icon="sliders" title="ตั้งค่า" />
                     <button type="button" class="opt-row" onClick={() => setIphone(true)}><span class="ico"><Icon name="qr" /></span><span><b>ตั้งค่า iPhone</b><small>คัดลอกสคริปต์ติดตั้ง Widget และสแกนสลิปอัตโนมัติ</small></span><Icon name="right" size={16} class="mute" /></button>
+                    <PendingSwitch initial={mine.pendingAlerts !== false} save={savePending} onChanged={onMembers || (() => {})} onToast={onToast || (() => {})} />
                     <button type="button" class="opt-row" onClick={onRefresh}><span class="ico"><Icon name="swap" /></span><span><b>โหลดข้อมูลใหม่</b><small>ใช้เมื่อตัวเลขดูไม่อัปเดต</small></span></button>
                 </section>
                 {auth.user.isAdmin && (
