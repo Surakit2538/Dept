@@ -149,6 +149,14 @@ test("บัตร: กระเป๋าบัตรในแท็บ ฉั�
     assert.match(wallet, /อีก 3 วัน/);
     assert.match(wallet, /plastic pc-sun/);
     assert.match(toString(h(CardWallet, { cards: [], onAdd() {}, onOpen() {} })), /เพิ่มบัตรใบแรก/);
+    // แถบสรุปการจ่าย + ส่วนต่าง + สลิปรอเลือกบัตร
+    const paid = cards.map((c, i) => (i ? c : { ...c, last: { ...c.last, paid: true, paidSat: 151847, diffSat: 31847, payDate: "2026-11-20", payTime: "02:02" }, due: { ...c.due, paid: true } }));
+    const strip = toString(h(CardWallet, { cards: paid, slips: [{ id: "s1", amountSat: 16795, payee: "เฟิร์สช้อยส์", last4: "9100" }], onSlip() {}, onAdd() {}, onOpen() {} }));
+    assert.match(strip, /จ่ายแล้ว 1 จาก \d ใบ/);
+    assert.match(strip, /฿1,518\.47/);
+    assert.match(strip, /ยังไม่ได้จด ฿318\.47/);
+    assert.match(strip, /จ่ายบัตรใบไหน ฿167\.95/);
+    assert.match(toString(h(CardDetailSheet, { card: paid[0], onEdit() {}, onPaid() {}, onDiff() {}, onClose() {} })), /จดส่วนต่าง ฿318\.47/);
     const add = toString(h(CardEditSheet, { onSave() {}, onClose() {} }));
     assert.match(add, /เพิ่มบัตรเครดิต/);
     assert.equal((add.match(/aria-label="สี(น้ำเงิน|ดำ|ทานตะวัน|เขียว)"/g) || []).length, 4);

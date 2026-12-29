@@ -15,7 +15,7 @@
  * เซิร์ฟเวอร์บอกเวอร์ชันล่าสุดมาด้วย ถ้าเครื่องนี้เก่ากว่าจะเตือนให้รันตัวติดตั้งอีกครั้ง
  */
 
-const SCRIPT_VERSION = "2.3.2";
+const SCRIPT_VERSION = "2.3.3";
 const BASE_URL = "https://dept-game.vercel.app";
 const WEB_URL = "https://liff.line.me/2008948704-db2goT00"; // เปิดผ่าน LINE ล็อกอินเงียบ
 const SELF_URL = "scriptable:///run/" + encodeURIComponent(Script.name());
@@ -352,6 +352,7 @@ async function run() {
 
     if (res.status === "saved" && res.id) await askHowToSave(res);
     else if (res.kind === "paid_back") await askPaidBack(res);
+    else if (res.title) await notify(String(res.title), String(res.body || ""), { openURL: res.link ? WEB_URL + res.link : "" }); // สลิปจ่ายบัตร: แตะเปิดเว็บ
     else if (res.message) await notify("Dept Money", String(res.message)); // ข้อความว่าง = เงียบ ไม่แจ้งเตือน
 
     // มีรุ่นใหม่: เตือนวันละครั้ง

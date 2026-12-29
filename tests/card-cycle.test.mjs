@@ -93,9 +93,9 @@ test("ตรวจข้อมูลบัตร / ข้อมูลเสี�
     assert.equal(cleanCardInput({ bank: "KTC", statementDay: 15, dueDay: 15 }).ok, false);
     assert.equal(cleanCardInput({ bank: "KTC", statementDay: 15, dueDay: 25, color: "pink" }).card.color, "accent");
     assert.deepEqual(normalizeCards({ cards: [null, { id: "a" }, { id: "b", bank: "KTC", statementDay: 1, dueDay: 10, last4: "abc" }] }).map((c) => [c.id, c.last4]), [["b", ""]]);
-    assert.equal(cardForPayment([KTC, CX], "บัตรเครดิต KTC", "2026-11-22"), "k1");
-    assert.equal(cardForPayment([KTC, CX], "บัตรเครดิต", "2026-11-22"), "", "ค้างสองใบ ไม่ระบุ = ไม่เดา");
-    assert.equal(cardForPayment([KTC], "บัตรเครดิต", "2026-11-22"), "k1", "ค้างใบเดียว = ใบนั้น");
+    assert.equal(cardForPayment([KTC, CX], "บัตรเครดิต KTC"), "k1");
+    assert.equal(cardForPayment([KTC, CX], "บัตรเครดิต KTC", "9999"), "", "ธนาคารตรงแต่เลขท้ายไม่ตรง = ไม่เดา");
+    assert.equal(cardForPayment([KTC], "บัตรเครดิต"), "", "ไม่รู้ธนาคาร ไม่รู้เลขท้าย = ไม่เดา");
 });
 
 // ---------------- API ----------------
@@ -183,9 +183,10 @@ test("สลิปจ่ายบิลบัตร: ถือว่าจ่า
     const { db } = setup();
     const svc = createCardService({ db: {}, fs: db.fs, now: () => NOW });
     await svc.save("GAME", { bank: "KTC", last4: "1234", statementDay: 15, dueDay: 25 });
-    assert.equal(await svc.markPaidFromSlip("GAME", "บัตรเครดิต KTC"), "KTC •• 1234");
+    const r = await svc.recordSlip("GAME", { payee: "บัตรเครดิต KTC", amount: 1200, date: "2026-11-20", key: "ref:A" });
+    assert.equal(r.label, "KTC •• 1234");
     assert.ok(db.all(CARDS_COL)[0].cards[0].paid["2026-11"]);
-    assert.equal(await svc.markPaidFromSlip("AOY", "บัตรเครดิต KTC"), "", "ไม่มีบัตร = ไม่ทำอะไร");
+    assert.equal((await svc.recordSlip("AOY", { payee: "บัตรเครดิต KTC", amount: 1, key: "ref:B" })).state, "choose", "ไม่มีบัตร = ให้เลือก/ผูกบัตร");
 });
 
 test("บิลหารที่ฉันจ่ายด้วยบัตร: นับยอดเต็มบิลในรอบบัตร / บิลที่คนอื่นจ่าย หรือนอกเดือนไม่นับ", async () => {

@@ -53,10 +53,9 @@ test("ติ๊กบัตรที่จ่ายแล้ว: KRUNGTHAI CARD 
         { id: "b1", bank: "Krungsri", last4: "8765", statementDay: 5, dueDay: 25, paid: {} },
         { id: "b2", bank: "Krungsri", last4: "1111", statementDay: 5, dueDay: 25, paid: {} }
     ];
-    const today = "2026-11-20";
-    assert.equal(cardForPayment(cards, "KRUNGTHAI CARD PUBLIC COMPANY LIMITED", today), "k");
-    assert.equal(cardForPayment(cards, "บริษัท บัตรกรุงศรีอยุธยา 8765", today), "b1");
-    assert.equal(cardForPayment(cards, "บริษัท บัตรกรุงศรีอยุธยา", today), "", "กรุงศรีมี 2 ใบ ไม่มีเลขท้าย = ไม่เดา");
+    assert.equal(cardForPayment(cards, "KRUNGTHAI CARD PUBLIC COMPANY LIMITED"), "k");
+    assert.equal(cardForPayment(cards, "บริษัท บัตรกรุงศรีอยุธยา", "8765"), "b1");
+    assert.equal(cardForPayment(cards, "บริษัท บัตรกรุงศรีอยุธยา"), "", "กรุงศรีมี 2 ใบ ไม่มีเลขท้าย = ไม่เดา");
 });
 
 test("auto (สลิปจริงทั้ง 3 ใบ): ไม่บันทึกอะไรเลย โอนเข้าบัญชีตัวเอง / จ่ายบิลบัตร 2 ใบ", async () => {

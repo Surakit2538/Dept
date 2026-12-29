@@ -45,8 +45,8 @@ export function createFakeFirestore() {
             col(colRef.name).set(id, clone(data));
             return { id };
         },
-        setDoc: async (ref, data) => {
-            col(ref.col).set(ref.id, clone(data));
+        setDoc: async (ref, data, opt) => {
+            col(ref.col).set(ref.id, clone(opt && opt.merge ? { ...(col(ref.col).get(ref.id) || {}), ...data } : data));
         },
         updateDoc: async (ref, data) => {
             const cur = col(ref.col).get(ref.id);

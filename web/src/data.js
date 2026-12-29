@@ -548,7 +548,7 @@ export async function loadCards({ force = false } = {}) {
     const hit = force ? null : cacheGet("cards", TTL_CARDS);
     if (hit) return hit;
     const r = await api("/api/shortcut-transaction", { action: "card-list" });
-    const v = { enabled: r.enabled === true, cards: Array.isArray(r.cards) ? r.cards : [] };
+    const v = { enabled: r.enabled === true, cards: Array.isArray(r.cards) ? r.cards : [], slips: Array.isArray(r.slips) ? r.slips : [] };
     cacheSet("cards", v);
     return v;
 }
@@ -561,6 +561,15 @@ export const saveCard = (card) => cardCall({ action: "card-save", ...card });
 export const deleteCard = (id) => cardCall({ action: "card-delete", id });
 /** กด จ่ายแล้ว (paid=true) หรือยกเลิก ของรอบ key */
 export const setCardPaid = (id, paid, key) => cardCall({ action: "card-paid", id, paid, key });
+/** สลิปที่ไม่รู้ว่าจ่ายบัตรใบไหน: เลือกบัตร (id ว่าง = ไม่ใช่การจ่ายบัตร) */
+export const assignCardSlip = (slipId, id = "") => cardCall({ action: "card-slip", slipId, id });
+/** จดส่วนต่างที่จ่ายจริงมากกว่าที่จดไว้ เป็นรายจ่ายของบัตรในวันตัดรอบ (อยู่ในรอบนั้นพอดี) */
+export const addCardDiff = async (card) => {
+    const r = await addWallet({ type: "expense", amount: card.last.diffSat / 100, date: card.last.end, desc: `ส่วนต่างบัตร ${card.bank}${card.last4 ? ` ${card.last4}` : ""}`, icon: "fa-file-invoice-dollar", cardId: card.id });
+    invalidateCards();
+    return r;
+};
+export const skipCardDiff = (card) => cardCall({ action: "card-slip", id: card.id, key: card.last.key });
 
 /** ผู้ดูแล: เปิด/ปิดเตือนบัตรเครดิตให้สมาชิก (แก้ทุกเอกสารที่ชื่อเดียวกัน) */
 export async function setCardAlerts(p, on) {

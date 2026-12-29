@@ -236,13 +236,14 @@ export function dayShort(date) {
 function cardBills(cards, today) {
     const out = [];
     for (const c of cards || []) {
+        const owe = (cyc) => Math.max((Number(cyc.amountSat) || 0) - (cyc.paidSat || 0), 0); // จ่ายบางส่วนแล้ว = เหลือเท่านี้
         const add = (cyc, pending) => {
             const daysLeft = Math.round((Date.parse(cyc.dueDate + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000);
             out.push({
                 id: `c:${c.id}:${cyc.key}`, kind: "card", cardId: c.id, color: c.color, desc: cardName(c), icon: "fa-credit-card",
                 date: cyc.dueDate, day: Number(cyc.dueDate.slice(8, 10)), billingDay: c.dueDay, daysLeft,
                 status: daysLeft < 0 ? "done" : daysLeft === 0 ? "today" : "soon",
-                mySat: Number(cyc.amountSat) || 0, totalSat: Number(cyc.amountSat) || 0, start: cyc.start, end: cyc.end, pending, people: 1, coverFor: false
+                mySat: owe(cyc), totalSat: owe(cyc), start: cyc.start, end: cyc.end, pending, people: 1, coverFor: false
             });
         };
         if (c.due && !c.due.paid) add(c.due, false);

@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, useRef } from "preact/hooks";
 import "./styles.css";
 import { Loader } from "./icons.jsx";
 import { readReceipt, raiseIncome, invalidateWallets } from "./data.js";
-import { signIn, onLoginExpired, relogin, getLoginDiag, getCachedUser, setCachedUser, loadSnapshot, saveSnapshot, deleteWalletEntry, fetchWalletEntry, getStaleMembers, loadMembers, loadProfiles, loadPastMonth, watchMonth, loadWalletMonths, addWallet, saveBill, bangkokToday, clearCache, invalidateMonth, loadPlan, saveBudget, saveGoal, moveGoal, deleteGoal, saveSharedGoal, moveSharedGoal, deleteSharedGoal, leaveSharedGoal, loadBillSchedule, loadCards, saveCard, deleteCard, setCardPaid, readPrivacy, readSeeAll, setSeeAll, readScopeFor, setReadScope, loadClearPlan } from "./data.js";
+import { signIn, onLoginExpired, assignCardSlip, addCardDiff, skipCardDiff, relogin, getLoginDiag, getCachedUser, setCachedUser, loadSnapshot, saveSnapshot, deleteWalletEntry, fetchWalletEntry, getStaleMembers, loadMembers, loadProfiles, loadPastMonth, watchMonth, loadWalletMonths, addWallet, saveBill, bangkokToday, clearCache, invalidateMonth, loadPlan, saveBudget, saveGoal, moveGoal, deleteGoal, saveSharedGoal, moveSharedGoal, deleteSharedGoal, leaveSharedGoal, loadBillSchedule, loadCards, saveCard, deleteCard, setCardPaid, readPrivacy, readSeeAll, setSeeAll, readScopeFor, setReadScope, loadClearPlan } from "./data.js";
 import { buildHomeModel, buildIncomeModel, buildInsightModel, buildMonthly, buildClearModel, buildWalletModel, buildBillsModel, buildBudgetModel, buildBillSchedule, suggestPeople, lastMonths, shiftMonth, validPromptpay } from "./model.js";
 import { MonthPicker, Shell, Skeleton, ErrorState, Lazy, PageSwap } from "./ui.jsx";
 import { HomePage } from "./pages/HomePage.jsx";
@@ -34,14 +34,14 @@ function parseDeep(t) {
     const m = /^(edit|split|choose)=([A-Za-z0-9_-]{1,100})$/.exec(String(t || ""));
     return m ? { kind: m[1], id: m[2] } : null;
 }
-/** ลิงก์ "card=รหัส" จากการ์ดเตือนบัตรใน LINE (ปุ่ม ดูรายการ): เปิดแท็บ ฉัน แล้วเปิดรายละเอียดบัตรใบนั้น */
+/** ลิงก์ "card=รหัส" จากการ์ดเตือนบัตรใน LINE (ปุ่ม ดูรายการ): เปิดแท็บ ฉัน แล้วเปิดรายละเอียดบัตรใบนั้น · "cardslip=รหัส" จากแจ้งเตือน iPhone: เลือกว่าสลิปนี้จ่ายบัตรใบไหน คืนค่าของ cardSheet */
 function parseCardLink(t) {
-    const m = /^card=([A-Za-z0-9_-]{1,60})$/.exec(String(t || ""));
-    return m ? m[1] : "";
+    const m = /^(card|cardslip)=([A-Za-z0-9_-]{1,60})$/.exec(String(t || ""));
+    return m ? { kind: m[1] === "card" ? "detail" : "slip", id: m[2] } : null;
 }
 /** ลิงก์ "list=YYYY-MM" จากการ์ดเตือนยอดค้างใน LINE (ปุ่ม ดูรายการทั้งหมด): เปิดแท็บ รายการ ของเดือนนั้น */
 function parseListMonth(t) {
-    const m = /^list=(d{4}-(0[1-9]|1[0-2]))$/.exec(String(t || ""));
+    const m = /^list=(\d{4}-(0[1-9]|1[0-2]))$/.exec(String(t || ""));
     return m ? m[1] : "";
 }
 const nowMonth0 = bangkokToday().slice(0, 7);
@@ -87,7 +87,7 @@ function App() {
     const [raise, setRaise] = useState(null); // แม่แบบเงินเดือนที่กำลังปรับยอด
     const [insightOpen, setInsightOpen] = useState(false); // หน้าสรุปเชิงลึก (เดือนที่เลือกดูบนหน้าแรก)
     const [cardsData, setCardsData] = useState(null); // บัตรเครดิต { enabled, cards } (เฉพาะคนที่ผู้ดูแลเปิดให้)
-    const [cardSheet, setCardSheet] = useState(() => { const id = parseCardLink(readTarget()); return id ? { kind: "detail", id } : null; }); // { kind: "add" } | { kind: "edit", card } | { kind: "detail", id }
+    const [cardSheet, setCardSheet] = useState(() => parseCardLink(readTarget())); // { kind: "add", slip? } | { kind: "slip", id } | { kind: "edit", card } | { kind: "detail", id }
     const [privacy, setPrivacy] = useState(() => readPrivacy()); // { hide, super } จากเซิร์ฟเวอร์ (null = ยังไม่รู้ รอถามก่อนอ่านบิล)
     const [seeAll, setSeeAllState] = useState(() => readSeeAll()); // ผู้ดูแลหลัก: ดูข้อมูลของทุกคน
     const [clearPlans, setClearPlans] = useState({}); // { "2026-11": [{from,to,amount}] } ยอดโอนจากเซิร์ฟเวอร์ (ใช้เมื่อซ่อนข้อมูลแล้ว)
@@ -131,7 +131,7 @@ function App() {
             const t = readTarget();
             if (t === "add") { setSheet("menu"); setTab("home"); try { history.replaceState(null, "", location.pathname + "#home"); } catch (e) { /* ไม่เป็นไร */ } }
             else if (parseDeep(t)) { setDeep(parseDeep(t)); setTab("list"); }
-            else if (parseCardLink(t)) { setCardSheet({ kind: "detail", id: parseCardLink(t) }); setTab("me"); }
+            else if (parseCardLink(t)) { setCardSheet(parseCardLink(t)); setTab("me"); }
             else if (t && (["home", "list", "bills", "wallet", "clear", "me"].includes(t) || parseListMonth(t))) { openListMonth(t); setTab(pageOf(t)); }
         }).catch((e) => { if (!CACHED_USER) setAuth({ state: "error", message: e.message }); else console.warn("signIn:", e.message); });
     }, []);
@@ -140,7 +140,7 @@ function App() {
         const h = () => {
             const t = location.hash.slice(1);
             const d = parseDeep(t);
-            if (d) { setDeep(d); setTab("list"); } else if (parseCardLink(t)) { setCardSheet({ kind: "detail", id: parseCardLink(t) }); setTab("me"); } else { openListMonth(t); setTab(pageOf(t)); }
+            if (d) { setDeep(d); setTab("list"); } else if (parseCardLink(t)) { setCardSheet(parseCardLink(t)); setTab("me"); loadCards({ force: true }).then(setCardsData).catch(() => {}); } else { openListMonth(t); setTab(pageOf(t)); }
         };
         addEventListener("hashchange", h);
         return () => removeEventListener("hashchange", h);
@@ -172,7 +172,7 @@ function App() {
     useEffect(() => {
         if (auth.state !== "ok" || !profiles || !["home", "me", "list"].includes(tab)) return;
         if (!cardsOn) { setCardsData({ enabled: false, cards: [] }); return; }
-        loadCards().then(setCardsData).catch((e) => { if (!e.expired) console.warn("loadCards:", e && e.message); });
+        loadCards({ force: Boolean(parseCardLink(readTarget())) }).then(setCardsData).catch((e) => { if (!e.expired) console.warn("loadCards:", e && e.message); });
     }, [auth.state, tab, reload, cardsOn, Boolean(profiles)]);
     // เดือนนี้: ฟังแบบสด (อ่านเฉพาะรายการที่เปลี่ยน)
     useEffect(() => {
@@ -269,10 +269,19 @@ function App() {
     const billSched = useMemo(() => (billRaw && auth.state === "ok" ? buildBillSchedule({ me: auth.user.name, month: nowMonth, today, group: billRaw.group, personal: billRaw.personal, cards: cardsData && cardsData.enabled ? cardsData.cards : [] }) : null), [billRaw, auth, nowMonth, today, cardsData]);
     const cardDo = (p, msg) => p.then(() => loadCards({ force: true })).then((d) => { setCardsData(d); if (msg) setToast(msg); return d; });
     const cardOpen = cardSheet && cardSheet.kind === "detail" && cardsData ? cardsData.cards.find((c) => c.id === cardSheet.id) : null;
+    const slipOpen = cardSheet && cardSheet.kind === "slip" && cardsData ? (cardsData.slips || []).find((s) => s.id === cardSheet.id) : null;
+    // แตะแจ้งเตือนมา แต่ข้อมูลบัตรที่จำไว้ยังไม่มีสลิปนี้: โหลดใหม่หนึ่งครั้งก่อนบอกว่าไม่พบ
+    const slipTried = useRef("");
+    useEffect(() => {
+        if (!cardSheet || cardSheet.kind !== "slip" || !cardsData || slipOpen) return;
+        if (slipTried.current === cardSheet.id) { setCardSheet(null); setToast("ไม่พบสลิปนี้ (อาจเลือกบัตรไปแล้ว)"); return; }
+        slipTried.current = cardSheet.id;
+        loadCards({ force: true }).then(setCardsData).catch((e) => { setCardSheet(null); setToast(e.message); });
+    }, [cardSheet, cardsData]);
     useEffect(() => {
         // ลิงก์จาก LINE ไปบัตรที่ไม่มีแล้ว (ลบไปแล้ว หรือผู้ดูแลปิด)
         if (cardSheet && cardSheet.kind === "detail" && cardsData && !cardOpen) { setCardSheet(null); setToast(cardsData.enabled ? "ไม่พบบัตรนี้ (อาจถูกลบไปแล้ว)" : "ผู้ดูแลยังไม่ได้เปิดเตือนบัตรเครดิตให้คุณ"); }
-        if (cardSheet && cardSheet.kind === "detail" && cardsData) { try { history.replaceState(null, "", location.pathname + "#me"); } catch (e) { /* ไม่เป็นไร */ } }
+        if (cardSheet && (cardSheet.kind === "detail" || cardSheet.kind === "slip") && cardsData) { try { history.replaceState(null, "", location.pathname + "#me"); } catch (e) { /* ไม่เป็นไร */ } }
     }, [cardSheet, cardsData]);
     const myCards = cardsData && cardsData.enabled ? cardsData.cards : [];
     const pictureMap = useMemo(() => Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl])), [profiles]);
@@ -330,7 +339,7 @@ function App() {
         ask={askTpl ? <Lazy load={() => import("./income.jsx")} name="RaiseAskCard" key={askTpl.id} tpl={askTpl} onRaise={() => setRaise(askTpl)} onAnswer={(answer) => raiseIncome(askTpl.id, { answer }).then((r) => { setToast(r.message); setReload((n) => n + 1); }).catch((e) => setToast(e.message))} /> : null} /> : <Skeleton blocks={5} />;
     else if (page === "list") body = billsM && walletM ? <Lazy load={loadList} name="ListPage" fallback={<Skeleton blocks={3} />} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} bills={billsM} wallet={walletM} month={month} today={today} search={search} onSearch={setSearch} me={auth.user.name} isAdmin={auth.user.isAdmin} isSuper={isSuper} openFrom={nowMonth + "-01"} privateMode={Boolean(scope)} cards={myCards} version={reload} openEdit={openEdit} onSplit={startSplit} members={members || []} onChanged={(months) => (Array.isArray(months) && months.length ? months : [month]).forEach((m) => changed(m))} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={3} />;
     else if (page === "clear") body = clearM && profiles ? <Lazy load={loadClear} name="ClearPage" fallback={<Skeleton blocks={2} />} model={clearM} profiles={profiles} month={month} back={walletM ? { receivedSat: walletM.receivedBackSat, paidSat: walletM.paidBackSat } : null} onChanged={() => changed()} isAdmin={auth.user.isAdmin} privateMode={Boolean(scope)} adminName={auth.user.name} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={2} />;
-    else body = profiles ? <Lazy load={loadMe} name="MePage" fallback={<Skeleton blocks={2} />} auth={auth} profiles={profiles} onSaved={() => setProfiles(null)} onRefresh={refreshAll} onMembers={() => { loadProfiles().then(setProfiles).catch(() => setProfiles(null)); setReload((n) => n + 1); }} onToast={setToast} transactions={all ? all.transactions : []} onDataChanged={(m) => changed(m)} bm={bmNow} onBudget={() => setPlanSheet({ kind: "budget" })} onGoalAdd={() => setPlanSheet({ kind: "goal" })} onGoalMove={(goal, dir) => setPlanSheet({ kind: "move", goal, dir })} onGoalEdit={(goal) => setPlanSheet({ kind: "goal", goal })} onGoalShared={(goal) => setPlanSheet({ kind: "shared", goal })} cards={cardsData} privacy={privacy} seeAll={seeAll} onSeeAll={onSeeAll} onPrivacy={onPrivacy} onCardAdd={() => setCardSheet({ kind: "add" })} onCardOpen={(c) => setCardSheet({ kind: "detail", id: c.id })} /> : <Skeleton blocks={2} />;
+    else body = profiles ? <Lazy load={loadMe} name="MePage" fallback={<Skeleton blocks={2} />} auth={auth} profiles={profiles} onSaved={() => setProfiles(null)} onRefresh={refreshAll} onMembers={() => { loadProfiles().then(setProfiles).catch(() => setProfiles(null)); setReload((n) => n + 1); }} onToast={setToast} transactions={all ? all.transactions : []} onDataChanged={(m) => changed(m)} bm={bmNow} onBudget={() => setPlanSheet({ kind: "budget" })} onGoalAdd={() => setPlanSheet({ kind: "goal" })} onGoalMove={(goal, dir) => setPlanSheet({ kind: "move", goal, dir })} onGoalEdit={(goal) => setPlanSheet({ kind: "goal", goal })} onGoalShared={(goal) => setPlanSheet({ kind: "shared", goal })} cards={cardsData} privacy={privacy} seeAll={seeAll} onSeeAll={onSeeAll} onPrivacy={onPrivacy} onCardSlip={(s) => setCardSheet({ kind: "slip", id: s.id })} onCardAdd={() => setCardSheet({ kind: "add" })} onCardOpen={(c) => setCardSheet({ kind: "detail", id: c.id })} /> : <Skeleton blocks={2} />;
 
     return (
         <>
@@ -351,9 +360,12 @@ function App() {
                 onConfirmed={() => changed(String(choose.date).slice(0, 7))}
                 onDone={(msg, months = []) => { setToast(msg); months.forEach((m) => changed(m)); setReload((n) => n + 1); }}
                 onMoreSplit={(it) => { setChoose(null); startSplit(it); }} />}
-            {cardSheet && (cardSheet.kind === "add" || cardSheet.kind === "edit") && <Lazy load={loadCardsUi} name="CardEditSheet" card={cardSheet.card || null} onClose={() => setCardSheet(null)}
+            {cardSheet && (cardSheet.kind === "add" || cardSheet.kind === "edit") && <Lazy load={loadCardsUi} name="CardEditSheet" card={cardSheet.card || null} slip={cardSheet.slip || null} onClose={() => setCardSheet(null)}
                 onSave={(c) => cardDo(saveCard(c), c.id ? "แก้บัตรแล้ว" : "เพิ่มบัตรแล้ว")} onDelete={(id) => cardDo(deleteCard(id), "ลบบัตรแล้ว")} />}
-            {cardOpen && <Lazy load={loadCardsUi} name="CardDetailSheet" card={cardOpen} onClose={() => setCardSheet(null)} onEdit={(c) => setCardSheet({ kind: "edit", card: c })}
+            {slipOpen && <Lazy load={loadCardsUi} name="CardSlipSheet" slip={slipOpen} cards={myCards} onClose={() => setCardSheet(null)} onNew={() => setCardSheet({ kind: "add", slip: slipOpen })}
+                onPick={(id) => cardDo(assignCardSlip(slipOpen.id, id).then(() => setCardSheet(id ? { kind: "detail", id } : null)), id ? "ลงยอดบัตรแล้ว" : "ไม่นับเป็นการจ่ายบัตร")} />}
+            {cardOpen && <Lazy load={loadCardsUi} name="CardDetailSheet" card={cardOpen}
+                onDiff={(c, add) => cardDo(add ? addCardDiff(c) : skipCardDiff(c), add ? "จดส่วนต่างแล้ว" : "ไม่จดส่วนต่างรอบนี้").then(() => { if (add) changed(c.last.end.slice(0, 7)); }).catch((e) => setToast(e.message))} onClose={() => setCardSheet(null)} onEdit={(c) => setCardSheet({ kind: "edit", card: c })}
                 onPaid={(id, paid, key) => cardDo(setCardPaid(id, paid, key), paid ? "จ่ายแล้ว ไม่เตือนรอบนี้อีก" : "ยกเลิก จ่ายแล้ว").catch((e) => setToast(e.message))} />}
             {incomeM && <Lazy load={() => import("./income.jsx")} name="IncomeSheet" inc={incomeM}
                 suggestSat={month === nowMonth && bmNow && plan ? bmNow.suggestSat : null} savingSat={bmNow ? bmNow.saving.planSat : 0} budgetSat={bmNow ? bmNow.status.budgetSat : 0}

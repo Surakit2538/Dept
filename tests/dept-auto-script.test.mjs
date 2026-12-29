@@ -249,3 +249,10 @@ test("DeptAuto: ไม่มีข้อความ / ไม่มีรหั�
     assert.equal(file.calls.length, 0);
     assert.match(file.notes[0].body, /ส่งรูปภาพมา/);
 });
+
+test("DeptAuto: สลิปจ่ายบัตร แจ้งเตือนมีหัวข้อ แตะแล้วเปิดเว็บที่บัตรใบนั้น", async () => {
+    const r = await runAuto({ text: "สลิปจ่ายบัตร ฿100.00 ทดสอบ", respond: () => ({ success: true, status: "ignored", kind: "card_payment", title: "จ่ายบัตร UOB แล้ว", body: "ตรงกับที่จดไว้", link: "#card=c1", message: "x" }) });
+    assert.equal(r.notes.length, 1);
+    assert.equal(r.notes[0].title, "จ่ายบัตร UOB แล้ว");
+    assert.match(r.notes[0].openURL, /liff\.line\.me.*#card=c1$/);
+});
