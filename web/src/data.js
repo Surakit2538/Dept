@@ -5,7 +5,7 @@ import {
     getDocs as fsGetDocs, getDoc as fsGetDoc, onSnapshot as fsOnSnapshot, updateDoc as fsUpdateDoc, deleteDoc as fsDeleteDoc, addDoc as fsAddDoc, writeBatch as fsWriteBatch
 } from "firebase/firestore";
 import { getAuth, signInWithCustomToken, signOut } from "firebase/auth";
-import { withPeople, settlementPeople } from "../../lib/privacy.mjs";
+import { withPeople } from "../../lib/privacy.mjs";
 import { buildProfiles, memberNamesOf } from "../../lib/member-profiles.mjs";
 import { isClosedMonth, closedMonthMessage } from "../../lib/month-lock.mjs";
 
@@ -346,11 +346,17 @@ export async function loadMembers() {
     return names;
 }
 
-/** บิลและประวัติเคลียร์เงินของเดือนที่ผ่านมาแล้ว อ่านครั้งเดียวแล้วจำไว้ */
-export async function loadPastMonth(month) {
+/** บิลและประวัติเคลียร์เงินของเดือนที่ผ่านมาแล้ว อ่านครั้งเดียวแล้วจำไว้ (force = อ่านใหม่ ใช้ในหน้าเคลียร์เงิน เพราะเพื่อนโอนเดือนเก่าได้ตลอด) */
+const pastFlight = {};
+export async function loadPastMonth(month, { force = false } = {}) {
     const key = `m:${scopeKey()}:${month}`;
-    const hit = cacheGet(key, TTL_PAST);
+    const hit = force ? null : cacheGet(key, TTL_PAST);
     if (hit) return hit;
+    // ขอพร้อมกันหลายจุด (เปิดหน้าครั้งแรก) ใช้คำตอบเดียวกัน ไม่อ่านซ้ำ
+    if (!pastFlight[key]) pastFlight[key] = readPastMonth(month, key).finally(() => { delete pastFlight[key]; });
+    return pastFlight[key];
+}
+async function readPastMonth(month, key) {
     const [tx, st] = await Promise.all([
         getDocs(query(collection(db, "transactions"), ...mineTx(), where("date", ">=", `${month}-01`), where("date", "<=", `${month}-31`))),
         getDocs(query(collection(db, "settlements"), ...mineTx(), where("month", "==", month)))
@@ -653,6 +659,8 @@ export function invalidateMonth(month) {
         localStorage.removeItem(KEY + "w:" + month);
     } catch (e) { /* ไม่มีอะไร */ }
     delete planMem[month];
+    // คำขอที่ค้างอยู่เริ่มก่อนการแก้ไข อย่าใช้คำตอบนั้นต่อ
+    Object.keys(pastFlight).filter((k) => k.endsWith(":" + month)).forEach((k) => { delete pastFlight[k]; });
 }
 /** ล้างเฉพาะกระเป๋าของหลายเดือน (บิลกลุ่มไม่เปลี่ยน ไม่ต้องอ่านใหม่) */
 export function invalidateWallets(months) {
@@ -849,12 +857,10 @@ export async function deleteMemberIfUnused(p) {
     invalidateProfiles();
 }
 
-/** แอดมินยืนยันว่าคู่นี้โอนเคลียร์แล้ว (กรณีโอนนอกระบบ/ไม่มีสลิป) */
-export async function manualSettle({ from, to, amount, month, adminName }) {
-    await addDoc(collection(db, "settlements"), {
-        status: "verified", month, from, to, people: settlementPeople({ from, to }), amount: Number(amount), transactionIds: [],
-        createdAt: new Date().toISOString(), verifiedByAdmin: true, adminId: adminName || "unknown"
-    });
+/** แอดมินยืนยันว่าคู่นี้โอนเคลียร์แล้ว (กรณีโอนนอกระบบ/ไม่มีสลิป) เซิร์ฟเวอร์เช็กยอดล่าสุดก่อน ไม่บันทึกซ้ำกับสลิป คืนข้อความผลลัพธ์ */
+export async function manualSettle({ from, to, amount, month }) {
+    const r = await api("/api/shortcut-transaction", { action: "settle-manual", from, to, amount: Number(amount), month });
+    return r.message || "บันทึกแล้ว";
 }
 
 /** แอดมินลบประวัติเคลียร์เงิน (ยอดหนี้จะกลับมาค้างเหมือนเดิม) */

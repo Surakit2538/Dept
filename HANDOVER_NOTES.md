@@ -258,3 +258,11 @@ git add <ไฟล์> && git commit -m "..." && git push
 - `cardStatus().last` = รอบที่ตัดล่าสุด ยังอยู่หลังเลยวันครบกำหนด (`due` เป็น null เหมือนเดิม)
 - แก้ลิงก์ `#list=YYYY-MM` ที่ไม่เคยทำงาน (regex ขาด backslash ใน main.jsx)
 - สลิปที่ส่งในแชต LINE ยังไม่เข้าระบบนี้ (เฉพาะที่ iPhone อ่าน)
+
+### ยอดค้างข้ามเดือน + กันเคลียร์ซ้ำ (1 ม.ค. 2570 แบบ ก.)
+- เหตุ: สลิป ฿8,301 ของ ธ.ค. จับคู่ถูกแล้ว แต่เว็บจำข้อมูลเดือนเก่า 1 วัน ยังโชว์ปุ่ม "ยืนยันว่าเคลียร์แล้ว" กดแล้วบันทึกซ้ำ ยอดกลับด้านเป็น CARE ค้าง GAME · LINE ดูแค่เดือนนี้ พอขึ้นวันที่ 1 ยอดเดือนก่อนหาย
+- LINE: `computeRecentSummaries` อ่านเดือนนี้ + ย้อนหลัง `OUTSTANDING_BACK` (3) เดือนในคำขอเดียว · `buildTransferMonthsMessage` / `buildOwedMonthsCard` เดือนเก่าก่อน ไม่เกิน 12 ใบ · ค้างเดือนเดียวหน้าตาเหมือนเดิม · "สรุปเดือนนี้" ยังเป็นเดือนนี้เท่านั้น
+- ปุ่มเตือนมีเดือนติดไปด้วย `remind:YYYY-MM:ชื่อ` (การ์ดเก่าไม่มีเดือน = เดือนนี้)
+- `settle-manual` (shortcut-service.mjs): คำนวณยอดล่าสุดก่อนบันทึก ตอบ saved / already / changed ไม่ต้องแก้ `firestore.rules`
+- เว็บ: หน้าเคลียร์เงินเรียก `loadPastMonth(force)` + `loadClearPlan(force)` ตอนเปิดหน้า เปลี่ยนเดือน และ visibilitychange/pageshow
+- เทสต์ `tests/clear-months.test.mjs`

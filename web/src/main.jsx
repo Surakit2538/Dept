@@ -39,17 +39,18 @@ function parseCardLink(t) {
     const m = /^(card|cardslip)=([A-Za-z0-9_-]{1,60})$/.exec(String(t || ""));
     return m ? { kind: m[1] === "card" ? "detail" : "slip", id: m[2] } : null;
 }
-/** ลิงก์ "list=YYYY-MM" จากการ์ดเตือนยอดค้างใน LINE (ปุ่ม ดูรายการทั้งหมด): เปิดแท็บ รายการ ของเดือนนั้น */
+/** ลิงก์ "list=YYYY-MM" / "clear=YYYY-MM" จากการ์ดใน LINE: เปิดแท็บ รายการ หรือ เคลียร์เงิน ของเดือนนั้น */
+const MONTH_LINK = /^(list|clear)=(\d{4}-(0[1-9]|1[0-2]))$/;
 function parseListMonth(t) {
-    const m = /^list=(\d{4}-(0[1-9]|1[0-2]))$/.exec(String(t || ""));
-    return m ? m[1] : "";
+    const m = MONTH_LINK.exec(String(t || ""));
+    return m ? m[2] : "";
 }
 const nowMonth0 = bangkokToday().slice(0, 7);
 
 const MONTHS_BACK = 12; // เลือกย้อนหลังได้กี่เดือน (ปฏิทินแบบปีใช้ทั้ง 12 เดือน โหลดเมื่อเปิดดูแบบปีเท่านั้น)
 // หน้าที่มีในแอป: บิลกับกระเป๋าเดิมรวมเป็น "list" (ลิงก์เก่า #bills #wallet ยังเปิดได้)
 const PAGES = ["home", "list", "clear", "me"];
-const pageOf = (t) => (t === "bills" || t === "wallet" ? "list" : parseListMonth(t) ? "list" : PAGES.includes(t) ? t : "home");
+const pageOf = (t) => (t === "bills" || t === "wallet" ? "list" : parseListMonth(t) ? MONTH_LINK.exec(t)[1] : PAGES.includes(t) ? t : "home");
 
 function App() {
     // มีตัวตนที่จำไว้ -> เข้าแอปทันที (ยืนยันกับ LINE เบื้องหลัง) ไม่ต้องรอหน้า "กำลังเข้าสู่ระบบ"
@@ -199,6 +200,23 @@ function App() {
                 .catch(() => setLoadError(true));
         });
     }, [auth.state, privacyKnown, scope, wantedMonths, wantedMonths.filter((m) => !(byMonth[m] && byMonth[m].transactions)).join("|")]);
+    // หน้าเคลียร์เงิน: ถามยอดล่าสุดทุกครั้งที่เปิดหน้า เปลี่ยนเดือน หรือสลับกลับมาจาก LINE (ส่งสลิปในแชตแล้วเว็บต้องเห็นทันที)
+    // ระหว่างรอโชว์ข้อมูลเดิมไปก่อน · เดือนนี้บิลอัปเดตสดอยู่แล้ว ถามแค่ยอดโอน
+    const clearAt = useRef({});
+    useEffect(() => {
+        if (auth.state !== "ok" || !privacyKnown || pageOf(tab) !== "clear") return undefined;
+        const refresh = () => {
+            const key = scope + "|" + month;
+            if (document.visibilityState === "hidden" || Date.now() - (clearAt.current[key] || 0) < 3000) return;
+            clearAt.current[key] = Date.now();
+            if (month !== nowMonth) loadPastMonth(month, { force: true }).then((g) => patchMonth(month, { transactions: g.transactions, settlements: g.settlements })).catch((e) => console.warn("refresh clear:", e && e.message));
+            if (scope) loadClearPlan([month], { nowMonth, force: true }).then((r) => setClearPlans((c) => ({ ...c, ...r.plans }))).catch((e) => console.warn("refresh clear-plan:", e && e.message));
+        };
+        refresh();
+        document.addEventListener("visibilitychange", refresh);
+        addEventListener("pageshow", refresh);
+        return () => { document.removeEventListener("visibilitychange", refresh); removeEventListener("pageshow", refresh); };
+    }, [auth.state, privacyKnown, scope, tab, month, nowMonth]);
     const curPart = byMonth[nowMonth];
     // ซ่อนข้อมูลแล้ว: ยอดโอนของเดือนที่ดูอยู่มาจากเซิร์ฟเวอร์ / บิลเดือนนี้ของเราเปลี่ยน (เพิ่ม/ลบ/เคลียร์) = ถามใหม่
     useEffect(() => {
@@ -338,7 +356,7 @@ function App() {
     else if (page === "home") body = model ? <HomePage model={model} series={series} month={month} onMonth={setMonth} onAddIncome={() => setSheet("income")} onIncome={() => setIncomeOpen(true)} profiles={profiles || []} today={today} nowMonth={nowMonth} since={since} onNeedYear={() => setWide(true)} bm={bmHome} onBudget={plan ? () => setPlanSheet({ kind: "budget" }) : null} bills={billSched} me={auth.user.name} onBills={() => setBillCal(true)} onCard={(id) => setCardSheet({ kind: "detail", id })} insight={insightM} onInsight={() => setInsightOpen(true)}
         ask={askTpl ? <Lazy load={() => import("./income.jsx")} name="RaiseAskCard" key={askTpl.id} tpl={askTpl} onRaise={() => setRaise(askTpl)} onAnswer={(answer) => raiseIncome(askTpl.id, { answer }).then((r) => { setToast(r.message); setReload((n) => n + 1); }).catch((e) => setToast(e.message))} /> : null} /> : <Skeleton blocks={5} />;
     else if (page === "list") body = billsM && walletM ? <Lazy load={loadList} name="ListPage" fallback={<Skeleton blocks={3} />} pictures={Object.fromEntries((profiles || []).map((p) => [p.name, p.pictureUrl]))} bills={billsM} wallet={walletM} month={month} today={today} search={search} onSearch={setSearch} me={auth.user.name} isAdmin={auth.user.isAdmin} isSuper={isSuper} openFrom={nowMonth + "-01"} privateMode={Boolean(scope)} cards={myCards} version={reload} openEdit={openEdit} onSplit={startSplit} members={members || []} onChanged={(months) => (Array.isArray(months) && months.length ? months : [month]).forEach((m) => changed(m))} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={3} />;
-    else if (page === "clear") body = clearM && profiles ? <Lazy load={loadClear} name="ClearPage" fallback={<Skeleton blocks={2} />} model={clearM} profiles={profiles} month={month} back={walletM ? { receivedSat: walletM.receivedBackSat, paidSat: walletM.paidBackSat } : null} onChanged={() => changed()} isAdmin={auth.user.isAdmin} privateMode={Boolean(scope)} adminName={auth.user.name} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={2} />;
+    else if (page === "clear") body = clearM && profiles ? <Lazy load={loadClear} name="ClearPage" fallback={<Skeleton blocks={2} />} model={clearM} profiles={profiles} month={month} back={walletM ? { receivedSat: walletM.receivedBackSat, paidSat: walletM.paidBackSat } : null} onChanged={() => changed()} isAdmin={auth.user.isAdmin} privateMode={Boolean(scope)} onError={setToast} onInfo={setToast} /> : <Skeleton blocks={2} />;
     else body = profiles ? <Lazy load={loadMe} name="MePage" fallback={<Skeleton blocks={2} />} auth={auth} profiles={profiles} onSaved={() => setProfiles(null)} onRefresh={refreshAll} onMembers={() => { loadProfiles().then(setProfiles).catch(() => setProfiles(null)); setReload((n) => n + 1); }} onToast={setToast} transactions={all ? all.transactions : []} onDataChanged={(m) => changed(m)} bm={bmNow} onBudget={() => setPlanSheet({ kind: "budget" })} onGoalAdd={() => setPlanSheet({ kind: "goal" })} onGoalMove={(goal, dir) => setPlanSheet({ kind: "move", goal, dir })} onGoalEdit={(goal) => setPlanSheet({ kind: "goal", goal })} onGoalShared={(goal) => setPlanSheet({ kind: "shared", goal })} cards={cardsData} privacy={privacy} seeAll={seeAll} onSeeAll={onSeeAll} onPrivacy={onPrivacy} onCardSlip={(s) => setCardSheet({ kind: "slip", id: s.id })} onCardAdd={() => setCardSheet({ kind: "add" })} onCardOpen={(c) => setCardSheet({ kind: "detail", id: c.id })} /> : <Skeleton blocks={2} />;
 
     return (

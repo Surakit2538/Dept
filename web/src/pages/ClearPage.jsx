@@ -135,8 +135,8 @@ function Line({ l, profile, profiles, onQr, onSlip, admin, onMark }) {
     );
 }
 
-export function ClearPage({ model, profiles, month, onChanged, isAdmin = false, privateMode = false, adminName = "", onError = () => {}, onInfo = () => {}, back = null }) {
-    const mark = async (l) => { try { await manualSettle({ from: l.from, to: l.to, amount: l.amount, month, adminName }); onChanged(); } catch (e) { onError(e.message); } };
+export function ClearPage({ model, profiles, month, onChanged, isAdmin = false, privateMode = false, onError = () => {}, onInfo = () => {}, back = null }) {
+    const mark = async (l) => { try { onInfo(await manualSettle({ from: l.from, to: l.to, amount: l.amount, month })); onChanged(); } catch (e) { onError(e.message); } };
     const owedToMe = model.lines.filter((l) => l.role === "receive").reduce((a, l) => a + l.amount, 0);
     const iOwe = model.lines.filter((l) => l.role === "pay").reduce((a, l) => a + l.amount, 0);
     const [qr, setQr] = useState(null);

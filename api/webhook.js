@@ -1364,7 +1364,7 @@ async function handlePostback(event, signatureValid) {
     const memberName = await getMemberNameByLineId(event.source.userId);
     if (!memberName) return replyText(replyToken, 'ไม่พบข้อมูลสมาชิก กรุณาลงทะเบียนก่อนใช้งาน');
     if (cmd.action === 'remind') {
-        const prep = await prepareRemind({ db, fs: fsApi, memberName, target: cmd.target });
+        const prep = await prepareRemind({ db, fs: fsApi, memberName, target: cmd.target, month: cmd.month });
         if (!prep.ok) return replyText(replyToken, prep.message);
         return sendToLine(replyToken, prep.confirm);
     }
@@ -1384,7 +1384,7 @@ async function handlePostback(event, signatureValid) {
         return sendToLine(replyToken, await handleWalletAction({ db, fs: fsApi, memberName, cmd }));
     }
     if (cmd.action === 'confirm-remind') {
-        const result = await executeRemind({ db, fs: fsApi, memberName, target: cmd.target, push: pushToUser });
+        const result = await executeRemind({ db, fs: fsApi, memberName, target: cmd.target, month: cmd.month, push: pushToUser });
         return replyText(replyToken, remindResultText(result));
     }
 }

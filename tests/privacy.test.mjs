@@ -112,7 +112,7 @@ test("ทุกจุดที่สร้างบิล/เคลียร์�
     const read = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
     assert.match(read("web/src/data.js"), /withPeople\("transactions", d\)/);
     assert.match(read("web/src/data.js"), /withPeople\("subscription_templates", template\)/);
-    assert.match(read("web/src/data.js"), /people: settlementPeople\(\{ from, to \}\)/);
+    assert.match(read("lib/shortcut-service.mjs"), /people: settlementPeople\(\{ from, to \}\)/);
     assert.match(read("lib/line-split.mjs"), /withPeople\("transactions", bill\)/);
     assert.match(read("lib/shortcut-service.mjs"), /withPeople\("transactions", txn\)/);
     assert.match(read("api/firestore-helpers.js"), /people: settlementPeople\(settlement\)/);
